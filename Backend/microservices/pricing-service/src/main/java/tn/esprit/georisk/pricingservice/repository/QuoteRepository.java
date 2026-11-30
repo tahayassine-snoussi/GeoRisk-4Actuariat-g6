@@ -18,4 +18,6 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
     List<Quote> findByStatusAndValidUntilBefore(QuoteStatus status, LocalDate date);
 
     boolean existsByZoneZoneId(String zoneId);   // une zone est-elle utilisée par un devis ?
+
+    long countByStatus(QuoteStatus status);
 }
