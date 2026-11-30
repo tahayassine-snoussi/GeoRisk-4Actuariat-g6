@@ -1,0 +1,79 @@
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Zone
+from app.schemas import ZoneCreate, ZoneUpdate
+from app.services import scoring
+
+# Zones de démonstration V1 (valeurs indicatives, à remplacer par vos données)
+# (id, nom, lat, lon, altitude_m, distance_cours_d_eau_km, inondations_passées)
+DEMO_ZONES = [
+    ("Z01", "Tunis Centre", 36.8065, 10.1815, 10, 1.5, 3),
+    ("Z02", "Ariana", 36.8665, 10.1647, 20, 2.0, 2),
+    ("Z03", "Ben Arous", 36.7531, 10.2189, 15, 1.0, 4),
+    ("Z04", "Manouba", 36.8101, 10.0863, 25, 0.8, 3),
+    ("Z05", "Nabeul", 36.4513, 10.7357, 30, 3.0, 4),
+    ("Z06", "Sousse", 35.8256, 10.6084, 15, 4.0, 2),
+    ("Z07", "Sfax", 34.7406, 10.7603, 10, 6.0, 2),
+    ("Z08", "Bizerte", 37.2744, 9.8739, 8, 3.5, 1),
+    ("Z09", "Gabès", 33.8815, 10.0982, 5, 5.0, 2),
+    ("Z10", "Jendouba", 36.5011, 8.7802, 140, 0.5, 3),
+]
+
+
+def seed_zones(db: Session) -> int:
+    if db.scalars(select(Zone.id).limit(1)).first() is not None:
+        return 0
+    for zid, name, lat, lon, alt, river, floods in DEMO_ZONES:
+        zone = Zone(id=zid, name=name, center_lat=lat, center_lon=lon, altitude_m=alt,
+                    river_distance_km=river, past_flood_count=floods)
+        refresh_score(zone)
+        db.add(zone)
+    db.commit()
+    return len(DEMO_ZONES)
+
+
+def refresh_score(zone: Zone) -> None:
+    zone.zone_score = scoring.compute_zone_score(
+        zone.altitude_m, zone.river_distance_km,
+        zone.past_flood_count, zone.claims_paid_total or 0.0)
+
+
+def get_zone_or_404(db: Session, zone_id: str) -> Zone:
+    zone = db.get(Zone, zone_id)
+    if zone is None:
+        raise HTTPException(404, f"Zone {zone_id} introuvable")
+    return zone
+
+
+def _next_id(db: Session) -> str:
+    numbers = [int(i[1:]) for i in db.scalars(select(Zone.id)).all() if i[1:].isdigit()]
+    return f"Z{(max(numbers) + 1) if numbers else 1:02d}"
+
+
+def create_zone(db: Session, data: ZoneCreate) -> Zone:
+    zone_id = data.id or _next_id(db)
+    if db.get(Zone, zone_id) is not None:
+        raise HTTPException(409, f"La zone {zone_id} existe déjà")
+    zone = Zone(id=zone_id, **data.model_dump(exclude={"id"}))
+    refresh_score(zone)
+    db.add(zone)
+    db.commit()
+    db.refresh(zone)
+    return zone
+
+
+def update_zone(db: Session, zone_id: str, data: ZoneUpdate) -> Zone:
+    zone = get_zone_or_404(db, zone_id)
+    for field, value in data.model_dump().items():
+        setattr(zone, field, value)
+    refresh_score(zone)
+    db.commit()
+    db.refresh(zone)
+    return zone
+
+
+def delete_zone(db: Session, zone_id: str) -> None:
+    db.delete(get_zone_or_404(db, zone_id))  # cascade : relevés et alertes
+    db.commit()

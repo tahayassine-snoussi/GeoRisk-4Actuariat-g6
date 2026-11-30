@@ -1,0 +1,46 @@
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+
+from app import eureka, metrics
+from app.config import settings
+from app.database import Base, SessionLocal, engine
+from app.routers import actuator, alerts, events, health, risk, weather, zones
+from app.services.zones import seed_zones
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.db_reset_on_start:  # DEV uniquement
+        Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)  # dev only; switch to Alembic later
+    with SessionLocal() as db:
+        created = seed_zones(db)
+        if created:
+            logger.info("%d zones de démonstration créées", created)
+    await eureka.register()
+    yield
+    await eureka.deregister()
+
+
+app = FastAPI(title=settings.app_name, version=settings.app_version,
+              description=settings.app_description, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def count_requests(request: Request, call_next):
+    response = await call_next(request)
+    metrics.record_request(response.status_code)
+    return response
+
+
+app.include_router(health.router)
+app.include_router(actuator.router)
+app.include_router(zones.router)
+app.include_router(weather.router)
+app.include_router(risk.router)
+app.include_router(alerts.router)
+app.include_router(events.router)
