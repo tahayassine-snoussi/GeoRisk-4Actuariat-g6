@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.georisk.pricingservice.domain.entities.Quote;
 import tn.esprit.georisk.pricingservice.service.interfaces.IQuoteService;
-
+import jakarta.validation.Valid;
 import java.util.List;
 
 @RestController
@@ -28,12 +28,12 @@ public class QuoteRestController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Quote create(@RequestBody Quote quote) {
+    public Quote create(@Valid @RequestBody Quote quote) {
         return service.create(quote);
     }
 
     @PutMapping("/{id}")
-    public Quote update(@PathVariable Long id, @RequestBody Quote quote) {
+    public Quote update(@PathVariable Long id, @Valid @RequestBody Quote quote) {
         return service.update(id, quote);
     }
 

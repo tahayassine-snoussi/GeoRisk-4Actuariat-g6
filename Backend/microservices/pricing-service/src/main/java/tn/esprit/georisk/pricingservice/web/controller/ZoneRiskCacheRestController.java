@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.georisk.pricingservice.domain.entities.ZoneRiskCache;
 import tn.esprit.georisk.pricingservice.service.interfaces.IZoneRiskCacheService;
-
+import jakarta.validation.Valid;
 import java.util.List;
 
 @RestController
@@ -27,7 +27,7 @@ public class ZoneRiskCacheRestController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ZoneRiskCache create(@RequestBody ZoneRiskCache cache) {
+    public ZoneRiskCache create(@Valid @RequestBody ZoneRiskCache cache) {
         return service.create(cache);
     }
 
