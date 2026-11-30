@@ -1,0 +1,88 @@
+# risk-engine-service (MS5)
+
+Zones, météo, score de risque, alertes d'inondation. Python, FastAPI, PostgreSQL. Port 8085.
+
+## Run
+
+```bash
+docker run -d --name riskdb -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=riskengine -p 5432:5432 postgres:16
+
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env             # puis ajuster les valeurs
+uvicorn app.main:app --host 0.0.0.0 --port 8085 --reload
+```
+
+Au premier démarrage : tables créées et **10 zones de démonstration (Z01..Z10)** insérées.
+
+> **Ancienne table `zones`** (id entier) : `create_all` ne modifie pas une table existante.
+> Mets `DB_RESET_ON_START=true` dans `.env`, démarre une fois, puis remets `false`.
+
+- Swagger : http://localhost:8085/docs
+- Health : http://localhost:8085/actuator/health
+- Info : http://localhost:8085/actuator/info
+- Metrics : http://localhost:8085/actuator/metrics
+- Enregistré dans Eureka (`EUREKA_URL`) sous `RISK-ENGINE-SERVICE` ; le service démarre même si Eureka est absent.
+
+## Modèle (diagramme de classes)
+
+| Table | Contenu |
+|---|---|
+| `zones` | id `Z01..Z10`, name, center_lat/lon, altitude_m, river_distance_km, past_flood_count, **zone_score** (0..100), last_level (GREEN/YELLOW/ORANGE/RED), last_probability, claims_paid_total |
+| `weather_readings` | zone_id, type (FORECAST/OBSERVED), source (REAL/SIMULATED), at, rain_mm |
+| `hazard_alerts` | id, zone_id, level (ORANGE/RED), probability, valid_from/valid_to, outcome (PENDING/CONFIRMED/FALSE_ALARM) |
+| `processed_events` | event_id, processed_at (idempotence) |
+
+## Logique métier
+
+1. **zone_score** (0..100, statique) : altitude basse, proximité d'un cours d'eau, inondations passées et indemnités déjà versées. Recalculé à la création/modification de la zone et après `claim.settled`.
+2. **Probabilité** (0..1) : pluie prévue cumulée sur l'horizon (24 h) / 100 mm, amplifiée par le score de la zone (x0.5 à x1).
+3. **Niveau** : < 0.25 GREEN, < 0.5 YELLOW, < 0.75 ORANGE, sinon RED.
+4. **Alerte** : créée si le niveau est au moins ORANGE sur **deux évaluations consécutives** (`last_level`). Pas de doublon tant qu'une alerte est active.
+5. **Apprendre** : un `claim.settled` confirme les alertes en attente (CONFIRMED) ; une alerte expirée sans sinistre devient FALSE_ALARM. `GET /alerts/stats` donne la précision.
+
+Les seuils et poids sont dans `app/services/scoring.py` : ce sont des valeurs de départ à ajuster avec le groupe.
+
+## Endpoints
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| GET/POST | `/zones` | lister / créer (id auto Z11, Z12... si absent) |
+| GET/PUT/DELETE | `/zones/{id}` | lire / modifier / supprimer |
+| GET | `/zones/{id}/score` | `{zone_id, score}` pour le pricing-service |
+| POST/GET | `/weather/readings` | ajouter / lister des relevés |
+| POST | `/weather/fetch/{zone_id}` | récupérer la prévision (API ou simulée) |
+| POST | `/risk/evaluate` · `/risk/evaluate/{zone_id}` | évaluer toutes les zones / une zone |
+| POST | `/risk/simulate/{zone_id}?rain_mm=` | démo : prévision simulée + évaluation |
+| GET | `/alerts` (`zone_id`, `outcome`, `active_only`) · `/alerts/{id}` · `/alerts/stats` | alertes |
+| PATCH | `/alerts/{id}/outcome` | forcer un résultat |
+| POST | `/alerts/close-expired` | expirées sans sinistre -> FALSE_ALARM |
+| POST | `/events/claim-settled` | simule l'événement RabbitMQ du claims-service (idempotent) |
+
+## Gateway
+
+La route MS5 doit laisser passer tous les chemins :
+
+```properties
+spring.cloud.gateway.server.webmvc.routes[3].predicates[0]=Path=/zones/**,/weather/**,/risk/**,/alerts/**,/events/**
+```
+
+## Tests
+
+```bash
+pytest
+```
+
+SQLite en mémoire : PostgreSQL, Eureka et RabbitMQ ne sont pas nécessaires.
+
+## Structure
+
+- `app/main.py` entrée (init DB, seed, Eureka, compteur de requêtes)
+- `app/config.py` paramètres `.env` · `app/database.py` moteur/session
+- `app/models.py` tables · `app/schemas.py` schémas Pydantic
+- `app/routers/` routes : `zones`, `weather`, `risk`, `alerts`, `events`, `actuator`, `health`
+- `app/services/` logique métier : `scoring` (calculs purs), `risk` (évaluation), `alerts`, `events`, `zones` (CRUD + seed)
+- `app/clients/weather.py` client météo (simulé si `WEATHER_API_URL` vide)
+- `app/metrics.py` compteurs pour `/actuator/metrics`
+- `migrations/` Alembic (plus tard)
