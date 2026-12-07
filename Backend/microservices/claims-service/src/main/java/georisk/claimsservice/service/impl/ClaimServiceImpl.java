@@ -1,24 +1,38 @@
 package georisk.claimsservice.service.impl;
 
+import feign.FeignException;
+import feign.RetryableException;
+import georisk.claimsservice.client.PolicyClient;
 import georisk.claimsservice.domain.entities.Claim;
 import georisk.claimsservice.domain.enums.ClaimOrigin;
 import georisk.claimsservice.domain.enums.ClaimStatus;
 import georisk.claimsservice.repository.ClaimRepository;
 import georisk.claimsservice.service.interfaces.IClaimService;
+import georisk.claimsservice.web.dto.ClaimDetailsResponse;
+import georisk.claimsservice.web.dto.CoverageDto;
+import georisk.claimsservice.web.dto.PolicyDto;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.Year;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ClaimServiceImpl implements IClaimService {
 
     private final ClaimRepository claimRepository;
+    private final PolicyClient policyClient;
+
+    // ------------------------------------------------------------------
+    // CRUD
+    // ------------------------------------------------------------------
 
     @Override
     public List<Claim> retrieveAllClaims() {
@@ -32,10 +46,27 @@ public class ClaimServiceImpl implements IClaimService {
                         "Claim " + id + " introuvable"));
     }
 
+    /**
+     * Déclaration d'un sinistre avec les règles métier :
+     * R1 - la date du sinistre ne peut pas être dans le futur            -> 400
+     * R2 - un seul sinistre par couple (alerte, police)                   -> 409
+     * R3 - la police doit exister chez policy-service (appel S6)          -> 404
+     * R4 - la police doit être ACTIVE                                     -> 409
+     * R5 - la date du sinistre doit être dans la période de la police     -> 409
+     * R6 - plafond et franchise sont recopiés depuis la police (pas du client)
+     * Repli : policy-service indisponible -> sinistre enregistré en PENDING_CHECK
+     */
     @Override
     public Claim addClaim(Claim claim) {
         claim.setId(null);
 
+        // R1 : pas de sinistre dans le futur
+        if (claim.getIncidentDate().isAfter(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date du sinistre (" + claim.getIncidentDate() + ") ne peut pas être dans le futur");
+        }
+
+        // Numéro du sinistre
         if (claim.getClaimNumber() == null || claim.getClaimNumber().isBlank()) {
             claim.setClaimNumber(generateClaimNumber());
         } else if (claimRepository.existsByClaimNumber(claim.getClaimNumber())) {
@@ -43,11 +74,12 @@ public class ClaimServiceImpl implements IClaimService {
                     "Le numéro " + claim.getClaimNumber() + " existe déjà");
         }
 
-        // Un seul pré-sinistre par couple (alerte, police)
+        // R2 : un seul pré-sinistre par couple (alerte, police)
         if (claim.getAlertId() != null
                 && claimRepository.existsByAlertIdAndPolicyId(claim.getAlertId(), claim.getPolicyId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Un sinistre existe déjà pour cette alerte et cette police");
+                    "Un sinistre existe déjà pour l'alerte " + claim.getAlertId()
+                            + " et la police " + claim.getPolicyId());
         }
 
         if (claim.getOrigin() == null) {
@@ -55,11 +87,41 @@ public class ClaimServiceImpl implements IClaimService {
                     ? ClaimOrigin.ALERT_PREOPEN
                     : ClaimOrigin.OWNER_DECLARATION);
         }
-        if (claim.getStatus() == null) {
+
+        // Ces champs sont gérés par le cycle de vie, jamais par le client à la création
+        claim.setApprovedAmount(null);
+        claim.setPaidAmount(null);
+        claim.setPaidAt(null);
+        claim.setRejectionReason(null);
+
+        try {
+            // S6 : appel synchrone vers policy-service
+            // (si la police n'existe pas : FeignException.NotFound -> 404 via GlobalExceptionHandler)
+            CoverageDto coverage = policyClient.getCoverage(claim.getPolicyId());
+
+            // R4 et R5
+            String problem = coverageProblem(claim, coverage);
+            if (problem != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, problem);
+            }
+
+            // R6 : copie du plafond et de la franchise de la police
+            applyCoverage(claim, coverage);
             claim.setStatus(claim.getOrigin() == ClaimOrigin.ALERT_PREOPEN
                     ? ClaimStatus.PRE_OPENED
                     : ClaimStatus.DECLARED);
+
+        } catch (FeignException e) {
+            if (!isPolicyServiceUnavailable(e)) {
+                throw e; // 404 (police introuvable) ou 502 (réponse illisible)
+            }
+            // Repli du dossier technique : MS2 indisponible -> PENDING_CHECK
+            log.warn("policy-service indisponible, sinistre mis en PENDING_CHECK : {}", e.getMessage());
+            claim.setCoverageLimit(null);
+            claim.setDeductible(null);
+            claim.setStatus(ClaimStatus.PENDING_CHECK);
         }
+
         return claimRepository.save(claim);
     }
 
@@ -93,6 +155,100 @@ public class ClaimServiceImpl implements IClaimService {
     public void removeClaim(Long id) {
         // la cascade (CascadeType.ALL) supprime aussi l'expertise liée
         claimRepository.delete(retrieveClaim(id));
+    }
+
+    // ------------------------------------------------------------------
+    // Appels synchrones vers policy-service (les erreurs Feign remontent
+    // jusqu'au GlobalExceptionHandler : 404, 502 ou 503)
+    // ------------------------------------------------------------------
+
+    @Override
+    public CoverageDto retrievePolicyCoverage(Long policyId) {
+        return policyClient.getCoverage(policyId);
+    }
+
+    @Override
+    public List<PolicyDto> retrieveActivePolicies(String zoneId) {
+        return policyClient.getPolicies(zoneId, "ACTIVE");
+    }
+
+    @Override
+    public ClaimDetailsResponse retrieveClaimDetails(Long id) {
+        Claim claim = retrieveClaim(id);
+        CoverageDto coverage = policyClient.getCoverage(claim.getPolicyId());
+        return new ClaimDetailsResponse(claim, coverage);
+    }
+
+    // ------------------------------------------------------------------
+    // Repli PENDING_CHECK : revérification par la tâche planifiée
+    // PENDING_CHECK -> DECLARED si couvert, REJECTED sinon
+    // ------------------------------------------------------------------
+
+    @Override
+    public int recheckPendingClaims() {
+        List<Claim> pendingClaims = claimRepository.findByStatus(ClaimStatus.PENDING_CHECK);
+        int updated = 0;
+
+        for (Claim claim : pendingClaims) {
+            try {
+                CoverageDto coverage = policyClient.getCoverage(claim.getPolicyId());
+                String problem = coverageProblem(claim, coverage);
+                if (problem == null) {
+                    applyCoverage(claim, coverage);
+                    claim.setStatus(ClaimStatus.DECLARED);
+                } else {
+                    claim.setStatus(ClaimStatus.REJECTED);
+                    claim.setRejectionReason(problem);
+                }
+                claimRepository.save(claim);
+                updated++;
+
+            } catch (FeignException.NotFound e) {
+                claim.setStatus(ClaimStatus.REJECTED);
+                claim.setRejectionReason("La police " + claim.getPolicyId() + " n'existe pas");
+                claimRepository.save(claim);
+                updated++;
+
+            } catch (FeignException e) {
+                if (isPolicyServiceUnavailable(e)) {
+                    log.warn("policy-service toujours indisponible, nouvelle tentative plus tard");
+                    break; // inutile d'essayer les autres sinistres maintenant
+                }
+                log.error("Réponse inattendue de policy-service pour le sinistre {} : {}",
+                        claim.getId(), e.getMessage());
+            }
+        }
+        return updated;
+    }
+
+    // ------------------------------------------------------------------
+    // Méthodes utilitaires
+    // ------------------------------------------------------------------
+
+    /** Retourne la raison du refus, ou null si la police couvre le sinistre (R4, R5). */
+    private String coverageProblem(Claim claim, CoverageDto coverage) {
+        if (!"ACTIVE".equals(coverage.status())) {
+            return "La police " + claim.getPolicyId() + " n'est pas active (statut : "
+                    + coverage.status() + ")";
+        }
+        LocalDate incident = claim.getIncidentDate();
+        if ((coverage.startDate() != null && incident.isBefore(coverage.startDate()))
+                || (coverage.endDate() != null && incident.isAfter(coverage.endDate()))) {
+            return "La date du sinistre (" + incident + ") est hors de la période de couverture ("
+                    + coverage.startDate() + " -> " + coverage.endDate() + ")";
+        }
+        return null;
+    }
+
+    /** R6 : copie du plafond et de la franchise de la police dans le sinistre. */
+    private void applyCoverage(Claim claim, CoverageDto coverage) {
+        claim.setCoverageLimit(coverage.coverageLimit());
+        claim.setDeductible(coverage.deductible());
+    }
+
+    /** policy-service arrêté, absent d'Eureka, trop lent ou en erreur serveur. */
+    private boolean isPolicyServiceUnavailable(FeignException e) {
+        return e instanceof RetryableException || e.status() == -1 || e.status() >= 500;
     }
 
     private String generateClaimNumber() {
