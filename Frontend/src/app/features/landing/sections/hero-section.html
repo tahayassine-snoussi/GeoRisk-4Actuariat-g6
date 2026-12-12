@@ -1,0 +1,56 @@
+<section class="hero" aria-labelledby="hero-title">
+  <div class="gr-container grid">
+    <div class="copy">
+      <p class="gr-eyebrow">Assurance habitation · risque d'inondation</p>
+      <h1 id="hero-title" class="gr-display title">
+        Votre maison protégée, <span class="accent">avant même la pluie.</span>
+      </h1>
+      <span class="bar" aria-hidden="true"></span>
+      <p class="subtitle">
+        GeoRisk Habitat évalue le risque d'inondation de votre quartier, calcule une prime juste
+        pour votre logement et vous accompagne de l'alerte météo jusqu'à l'indemnisation.
+      </p>
+      <div class="ctas">
+        <a mat-flat-button class="gr-btn-accent big" routerLink="/inscription">
+          Devenir membre
+          <mat-icon iconPositionEnd>arrow_forward</mat-icon>
+        </a>
+        <a mat-stroked-button class="big" routerLink="/connexion">Se connecter</a>
+      </div>
+      <ul class="trust">
+        <li><mat-icon>verified_user</mat-icon> Score de zone transparent</li>
+        <li><mat-icon>bolt</mat-icon> Devis en quelques minutes</li>
+        <li><mat-icon>notifications_active</mat-icon> Alertes avant l'événement</li>
+      </ul>
+    </div>
+
+    <!-- Illustrative composition (not real data). -->
+    <div class="visual" aria-hidden="true">
+      <div class="drop"></div>
+      <div class="card card--quote">
+        <span class="card__label">Exemple de devis</span>
+        <span class="card__value">{{ example.premium | tnd }}</span>
+        <span class="card__hint">par an · valeur assurée {{ example.insured | tnd }}</span>
+        <div class="meter">
+          <div class="meter__track">
+            <span class="meter__fill" [style.width.%]="example.zoneScore"></span>
+          </div>
+          <span class="meter__text"
+            >Score de zone <strong>{{ example.zoneScore }}/100</strong></span
+          >
+        </div>
+      </div>
+      <div class="card card--alert">
+        <mat-icon>water_drop</mat-icon>
+        <div>
+          <strong>Vigilance orange</strong>
+          <span>Fortes pluies attendues sous 48 h</span>
+        </div>
+      </div>
+      <div class="card card--policy">
+        <mat-icon>verified</mat-icon>
+        <span>Contrat actif</span>
+      </div>
+    </div>
+  </div>
+</section>

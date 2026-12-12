@@ -1,0 +1,48 @@
+<footer class="footer" [class.footer--compact]="variant() === 'compact'">
+  @if (variant() === 'full') {
+    <div class="gr-container grid">
+      <div class="about">
+        <app-logo [size]="44" [inverted]="true" />
+        <p>
+          L'assurance habitation qui anticipe le risque d'inondation : score de zone, prime adaptée
+          et alertes météo pour votre logement.
+        </p>
+      </div>
+
+      <nav aria-label="Liens du pied de page">
+        <h2 class="col-title">Découvrir</h2>
+        <ul>
+          @for (l of links; track l.fragment) {
+            <li>
+              <a routerLink="/" [fragment]="l.fragment">{{ l.label }}</a>
+            </li>
+          }
+        </ul>
+      </nav>
+
+      <nav aria-label="Espace membre">
+        <h2 class="col-title">Espace membre</h2>
+        <ul>
+          <li><a routerLink="/connexion">Se connecter</a></li>
+          <li><a routerLink="/inscription">Devenir membre</a></li>
+          <li><a routerLink="/mot-de-passe-oublie">Mot de passe oublié</a></li>
+        </ul>
+      </nav>
+
+      <div>
+        <h2 class="col-title">Contact</h2>
+        <!-- TODO(content): replace with the real contact details. -->
+        <ul>
+          <li>contact&#64;georisk-habitat.example</li>
+          <li>+216 00 000 000</li>
+          <li>Tunis, Tunisie</li>
+        </ul>
+      </div>
+    </div>
+  }
+
+  <div class="gr-container legal">
+    <span>© {{ year }} GeoRisk Habitat</span>
+    <span>Projet académique · Architecture Web Distribuée · Groupe 6 · 4e Actuariat</span>
+  </div>
+</footer>

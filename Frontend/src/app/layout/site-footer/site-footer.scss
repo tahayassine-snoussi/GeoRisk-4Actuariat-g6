@@ -1,0 +1,74 @@
+@use 'mixins' as gr;
+
+.footer {
+  background: var(--gr-navy-900);
+  color: rgb(255 255 255 / 78%);
+  padding-top: var(--gr-space-7);
+  font-size: 0.95rem;
+
+  a {
+    color: rgb(255 255 255 / 85%);
+    text-decoration: none;
+
+    &:hover {
+      color: #fff;
+      text-decoration: underline;
+    }
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--gr-space-2);
+  }
+}
+
+.footer--compact {
+  padding-top: 0;
+  background: transparent;
+  color: var(--gr-ink-muted);
+  border-top: 1px solid var(--gr-line);
+
+  .legal {
+    border-top: 0;
+  }
+}
+
+.grid {
+  display: grid;
+  gap: var(--gr-space-6);
+  padding-bottom: var(--gr-space-6);
+
+  @include gr.from(sm) {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  @include gr.from(md) {
+    grid-template-columns: 2fr 1fr 1fr 1.2fr;
+  }
+}
+
+.about p {
+  margin-top: var(--gr-space-4);
+  max-width: 34ch;
+}
+
+.col-title {
+  color: #fff;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: var(--gr-space-3);
+}
+
+.legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--gr-space-2);
+  padding-block: var(--gr-space-4);
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  font-size: 0.85rem;
+}
