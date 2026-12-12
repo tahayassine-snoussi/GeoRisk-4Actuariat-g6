@@ -1,0 +1,101 @@
+<app-auth-shell
+  title="Devenir membre"
+  subtitle="Créez votre compte pour assurer vos logements."
+  tagline="Rejoignez une assurance qui anticipe le risque."
+>
+  <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    @if (error(); as message) {
+      <div class="alert" role="alert">
+        <mat-icon>error</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+
+    <div class="row">
+      <mat-form-field>
+        <mat-label>Prénom</mat-label>
+        <input matInput formControlName="prenom" autocomplete="given-name" appAutofocus />
+        <mat-error>{{ err(form.controls.prenom) }}</mat-error>
+      </mat-form-field>
+
+      <mat-form-field>
+        <mat-label>Nom</mat-label>
+        <input matInput formControlName="nom" autocomplete="family-name" />
+        <mat-error>{{ err(form.controls.nom) }}</mat-error>
+      </mat-form-field>
+    </div>
+
+    <div class="row">
+      <mat-form-field>
+        <mat-label>Adresse e-mail</mat-label>
+        <input matInput type="email" formControlName="email" autocomplete="email" />
+        <mat-error>{{ err(form.controls.email) }}</mat-error>
+      </mat-form-field>
+
+      <mat-form-field>
+        <mat-label>Téléphone</mat-label>
+        <input
+          matInput
+          type="tel"
+          formControlName="telephone"
+          autocomplete="tel"
+          placeholder="+216 20 000 000"
+        />
+        <mat-error>{{ err(form.controls.telephone) }}</mat-error>
+      </mat-form-field>
+    </div>
+
+    <mat-form-field>
+      <mat-label>Mot de passe</mat-label>
+      <input
+        matInput
+        [type]="showPassword() ? 'text' : 'password'"
+        formControlName="password"
+        autocomplete="new-password"
+      />
+      <button
+        mat-icon-button
+        matSuffix
+        type="button"
+        [attr.aria-label]="showPassword() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+        (click)="showPassword.set(!showPassword())"
+      >
+        <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+      </button>
+      <mat-hint>8 caractères minimum, une majuscule, une minuscule et un chiffre.</mat-hint>
+      <mat-error>{{ err(form.controls.password) }}</mat-error>
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Confirmer le mot de passe</mat-label>
+      <input
+        matInput
+        [type]="showPassword() ? 'text' : 'password'"
+        formControlName="confirmPassword"
+        autocomplete="new-password"
+      />
+      <mat-error>{{ err(form.controls.confirmPassword) }}</mat-error>
+    </mat-form-field>
+    @if (form.hasError('passwordsMismatch') && form.controls.confirmPassword.touched) {
+      <p class="alert" role="alert">Les deux mots de passe ne correspondent pas.</p>
+    }
+
+    <mat-checkbox formControlName="acceptTerms">
+      J'accepte les conditions générales d'utilisation
+      <!-- TODO(content): link to the real terms page. -->
+    </mat-checkbox>
+    @if (form.controls.acceptTerms.invalid && form.controls.acceptTerms.touched) {
+      <p class="alert" role="alert">Vous devez accepter les conditions pour continuer.</p>
+    }
+
+    <button mat-flat-button class="submit gr-btn-accent" type="submit" [disabled]="loading()">
+      @if (loading()) {
+        <mat-spinner diameter="20" />
+      } @else {
+        Créer mon compte
+      }
+    </button>
+  </form>
+
+  <p class="switch">Déjà membre ? <a routerLink="/connexion">Se connecter</a></p>
+</app-auth-shell>

@@ -1,0 +1,87 @@
+// The menu panel is rendered in an overlay, outside this component:
+// its styles must not be encapsulated.
+::ng-deep .gr-notif-menu {
+  &.mat-mdc-menu-panel {
+    width: min(380px, 92vw);
+    max-width: 380px;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px 8px 16px;
+    border-bottom: 1px solid var(--gr-line);
+  }
+
+  .head__title {
+    font-weight: 700;
+    color: var(--gr-navy);
+  }
+
+  .item.mat-mdc-menu-item {
+    height: auto;
+    min-height: 64px;
+    padding-block: 10px;
+    align-items: flex-start;
+    border-left: 3px solid transparent;
+
+    .mat-mdc-menu-item-text {
+      white-space: normal;
+    }
+  }
+
+  .item--unread.mat-mdc-menu-item {
+    border-left-color: var(--gr-orange);
+    background: var(--gr-orange-100);
+  }
+
+  .item__text {
+    display: grid;
+    gap: 2px;
+    line-height: 1.35;
+  }
+
+  .item__title {
+    font-weight: 700;
+    color: var(--gr-ink);
+  }
+
+  .item__msg {
+    font-size: 0.88rem;
+    color: var(--gr-ink-muted);
+  }
+
+  .item__date {
+    font-size: 0.78rem;
+    color: var(--gr-ink-muted);
+  }
+
+  .kind {
+    margin-top: 2px;
+  }
+  .kind--FLOOD_ALERT {
+    color: var(--gr-orange-strong);
+  }
+  .kind--QUOTE {
+    color: var(--gr-teal-strong);
+  }
+  .kind--POLICY,
+  .kind--CLAIM,
+  .kind--INFO {
+    color: var(--gr-navy);
+  }
+
+  .empty {
+    padding: 16px;
+    margin: 0;
+    color: var(--gr-ink-muted);
+  }
+
+  .all {
+    border-top: 1px solid var(--gr-line);
+    justify-content: center;
+    font-weight: 600;
+    color: var(--gr-navy);
+  }
+}

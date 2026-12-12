@@ -1,0 +1,75 @@
+// Angular Material (M3) theme customised with the GeoRisk palette.
+@use '@angular/material' as mat;
+@use 'theme-colors' as palettes;
+
+html {
+  color-scheme: light;
+
+  @include mat.theme(
+    (
+      color: (
+        primary: palettes.$primary-palette,
+        tertiary: palettes.$tertiary-palette,
+        theme-type: light,
+      ),
+      typography: (
+        plain-family: 'Public Sans',
+        brand-family: 'Noto Serif Display',
+        bold-weight: 700,
+        medium-weight: 600,
+        regular-weight: 400,
+      ),
+      density: 0,
+    )
+  );
+
+  // Pin the exact brand colours (M3 would otherwise pick tone 40 of each palette).
+  @include mat.theme-overrides(
+    (
+      primary: #1e3a5f,
+      on-primary: #ffffff,
+      primary-container: #e3eaf3,
+      on-primary-container: #0f2440,
+      tertiary: #b85a30,
+      on-tertiary: #ffffff,
+      tertiary-container: #fbe9df,
+      on-tertiary-container: #5a2810,
+      background: #f5f0ea,
+      surface: #ffffff,
+      surface-container-lowest: #ffffff,
+      surface-container-low: #fbf8f4,
+      surface-container: #ffffff,
+      surface-container-high: #ffffff,
+      surface-container-highest: #f2ece4,
+      on-surface: #182a3d,
+      on-surface-variant: #5b6878,
+      outline: #9aa3ad,
+      outline-variant: #e4dcd1,
+      error: #b3261e,
+    )
+  );
+
+  // Component tweaks: rounded cards, softer form fields, pill buttons.
+  @include mat.card-overrides(
+    (
+      elevated-container-shape: 22px,
+      outlined-container-shape: 22px,
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-shape: 14px,
+    )
+  );
+  @include mat.badge-overrides(
+    (
+      background-color: #b85a30,
+      text-color: #ffffff,
+    )
+  );
+  @include mat.snack-bar-overrides(
+    (
+      container-shape: 12px,
+    )
+  );
+}

@@ -1,0 +1,195 @@
+@use 'mixins' as gr;
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--gr-space-3);
+  font-family: var(--gr-font-display);
+  font-style: italic;
+  color: var(--gr-navy);
+
+  small {
+    display: block;
+    margin-top: 2px;
+    font-family: var(--gr-font-sans);
+    font-style: normal;
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: var(--gr-ink-muted);
+  }
+}
+
+.title__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--gr-radius-md);
+  background: var(--gr-orange-100);
+  color: var(--gr-orange-strong);
+}
+
+.content {
+  padding-top: var(--gr-space-2) !important;
+}
+
+.form {
+  display: grid;
+  gap: var(--gr-space-3);
+}
+
+.row {
+  display: grid;
+  gap: var(--gr-space-3);
+
+  @include gr.from(sm) {
+    grid-template-columns: 1fr 1fr;
+
+    &--3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gr-space-2);
+  padding: var(--gr-space-3) var(--gr-space-4);
+  border-radius: var(--gr-radius-md);
+  background: var(--gr-danger-100);
+  color: var(--gr-danger);
+  font-weight: 600;
+  animation: shake 0.35s ease;
+}
+
+// ---- Type selector (radio cards) -------------------------------------------
+.types {
+  border: 0;
+  margin: 0;
+  padding: 0;
+
+  legend {
+    padding: 0;
+    margin-bottom: var(--gr-space-2);
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--gr-ink-muted);
+  }
+}
+
+.types__grid {
+  display: grid;
+  gap: var(--gr-space-2);
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.type {
+  position: relative;
+  cursor: pointer;
+
+  input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    cursor: pointer;
+  }
+}
+
+.type__card {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: var(--gr-space-3) var(--gr-space-2);
+  border: 1.5px solid var(--gr-line);
+  border-radius: var(--gr-radius-md);
+  background: var(--gr-surface);
+  color: var(--gr-ink-muted);
+  font-weight: 700;
+  font-size: 0.9rem;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
+
+  mat-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 28px;
+  }
+}
+
+.type:hover .type__card {
+  border-color: var(--gr-navy);
+  transform: translateY(-2px);
+}
+
+.type input:checked + .type__card {
+  border-color: var(--gr-orange-strong);
+  background: var(--gr-orange-100);
+  color: var(--gr-orange-strong);
+}
+
+.type input:focus-visible + .type__card {
+  @include gr.focus-ring;
+}
+
+// ---- GPS block ---------------------------------------------------------------
+.gps {
+  border: 1px dashed var(--gr-line);
+  border-radius: var(--gr-radius-md);
+  padding: var(--gr-space-3) var(--gr-space-4);
+  background: var(--gr-cream);
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: var(--gr-space-2);
+    font-weight: 700;
+    color: var(--gr-navy);
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    mat-icon {
+      color: var(--gr-teal-strong);
+    }
+  }
+
+  &[open] summary {
+    margin-bottom: var(--gr-space-2);
+  }
+}
+
+.gps__hint {
+  margin: 0 0 var(--gr-space-3);
+  font-size: 0.88rem;
+  color: var(--gr-ink-muted);
+}
+
+.actions {
+  padding: var(--gr-space-3) var(--gr-space-5) var(--gr-space-5) !important;
+  gap: var(--gr-space-2);
+
+  button mat-spinner {
+    display: inline-block;
+    margin-right: var(--gr-space-2);
+  }
+}
+
+@keyframes shake {
+  20% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+}

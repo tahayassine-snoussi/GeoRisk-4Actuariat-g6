@@ -1,0 +1,85 @@
+@use 'mixins' as gr;
+
+.frame {
+  display: grid;
+  padding-block: var(--gr-space-6) var(--gr-space-7);
+
+  @include gr.from(md) {
+    grid-template-columns: 0.85fr 1.15fr;
+    padding-block: var(--gr-space-7) var(--gr-space-8);
+  }
+}
+
+.brand {
+  display: none;
+  position: relative;
+  overflow: hidden;
+  padding: var(--gr-space-6);
+  border-radius: var(--gr-radius-lg) 0 0 var(--gr-radius-lg);
+  background: var(--gr-navy);
+  color: rgb(255 255 255 / 85%);
+
+  @include gr.from(md) {
+    display: block;
+  }
+
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: var(--gr-space-6) 0 0;
+    display: grid;
+    gap: var(--gr-space-4);
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--gr-space-3);
+    font-weight: 600;
+  }
+
+  mat-icon {
+    color: var(--gr-teal);
+  }
+}
+
+.brand__title {
+  margin-top: var(--gr-space-6);
+  font-family: var(--gr-font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.9rem;
+  line-height: 1.2;
+  color: #fff;
+}
+
+.arc {
+  position: absolute;
+  right: -140px;
+  bottom: -160px;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  border: 2px solid var(--gr-orange);
+  opacity: 0.5;
+}
+
+.panel {
+  @include gr.card;
+  padding: var(--gr-space-5);
+
+  @include gr.from(md) {
+    padding: var(--gr-space-7);
+    border-radius: 0 var(--gr-radius-lg) var(--gr-radius-lg) 0;
+    border-left: 0;
+  }
+}
+
+.title {
+  font-size: clamp(2rem, 1.6rem + 1.5vw, 2.6rem);
+  margin: 0;
+}
+
+.subtitle {
+  margin: var(--gr-space-2) 0 var(--gr-space-5);
+}

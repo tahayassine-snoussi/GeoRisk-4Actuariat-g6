@@ -1,0 +1,44 @@
+<header class="bar">
+  <div class="gr-container inner">
+    <button
+      mat-icon-button
+      class="burger"
+      type="button"
+      aria-label="Ouvrir la navigation"
+      [matMenuTriggerFor]="mobileNav"
+    >
+      <mat-icon>menu</mat-icon>
+    </button>
+
+    <a routerLink="/espace" class="brand" aria-label="Tableau de bord">
+      <app-logo [size]="36" />
+    </a>
+
+    <nav class="links" aria-label="Navigation principale">
+      @for (item of items; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <mat-icon>{{ item.icon }}</mat-icon>
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </nav>
+
+    <div class="tools">
+      <app-notification-bell />
+      <app-user-menu />
+    </div>
+  </div>
+</header>
+
+<mat-menu #mobileNav="matMenu" class="gr-mobile-nav">
+  <a mat-menu-item routerLink="/espace">
+    <mat-icon>dashboard</mat-icon>
+    <span>Tableau de bord</span>
+  </a>
+  @for (item of items; track item.path) {
+    <a mat-menu-item [routerLink]="item.path">
+      <mat-icon>{{ item.icon }}</mat-icon>
+      <span>{{ item.label }}</span>
+    </a>
+  }
+</mat-menu>

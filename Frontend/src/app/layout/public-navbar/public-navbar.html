@@ -1,0 +1,48 @@
+<header class="bar">
+  <div class="gr-container inner">
+    <a routerLink="/" class="brand" aria-label="GeoRisk Habitat, accueil">
+      <app-logo [size]="40" />
+    </a>
+
+    <nav class="links" aria-label="Sections de la page d'accueil">
+      @for (l of links; track l.fragment) {
+        <a routerLink="/" [fragment]="l.fragment">{{ l.label }}</a>
+      }
+    </nav>
+
+    <div class="cta">
+      <a mat-stroked-button routerLink="/connexion">Se connecter</a>
+      <a mat-flat-button class="gr-btn-accent" routerLink="/inscription">Devenir membre</a>
+    </div>
+
+    <button
+      mat-icon-button
+      class="burger"
+      type="button"
+      [attr.aria-expanded]="menuOpen()"
+      aria-controls="menu-mobile"
+      [attr.aria-label]="menuOpen() ? 'Fermer le menu' : 'Ouvrir le menu'"
+      (click)="toggle()"
+    >
+      <mat-icon>{{ menuOpen() ? 'close' : 'menu' }}</mat-icon>
+    </button>
+  </div>
+
+  @if (menuOpen()) {
+    <nav id="menu-mobile" class="mobile" aria-label="Menu principal">
+      @for (l of links; track l.fragment) {
+        <a routerLink="/" [fragment]="l.fragment" (click)="menuOpen.set(false)">{{ l.label }}</a>
+      }
+      <div class="mobile__cta">
+        <a mat-stroked-button routerLink="/connexion" (click)="menuOpen.set(false)">Se connecter</a>
+        <a
+          mat-flat-button
+          class="gr-btn-accent"
+          routerLink="/inscription"
+          (click)="menuOpen.set(false)"
+          >Devenir membre</a
+        >
+      </div>
+    </nav>
+  }
+</header>

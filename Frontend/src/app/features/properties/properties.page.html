@@ -1,0 +1,244 @@
+<app-page-header
+  eyebrow="Mes logements"
+  title="Mes propriétés"
+  subtitle="Ajoutez, modifiez et suivez vos logements. Leur zone de risque est attribuée automatiquement."
+>
+  <button mat-flat-button class="gr-btn-accent" type="button" (click)="add()">
+    <mat-icon>add_home</mat-icon>
+    Ajouter un logement
+  </button>
+</app-page-header>
+
+<!-- ===== Summary ===== -->
+<ul class="stats" aria-label="Résumé de vos logements">
+  <li class="stat" style="--i: 0">
+    <span class="stat__icon stat__icon--navy"><mat-icon>home_work</mat-icon></span>
+    <span class="stat__value">{{ stats().count }}</span>
+    <span class="stat__label">{{ stats().count > 1 ? 'Logements' : 'Logement' }}</span>
+  </li>
+  <li class="stat" style="--i: 1">
+    <span class="stat__icon stat__icon--orange"><mat-icon>payments</mat-icon></span>
+    <span class="stat__value">{{ stats().value | number: '1.0-0' }}<small>TND</small></span>
+    <span class="stat__label">Valeur déclarée</span>
+  </li>
+  <li class="stat" style="--i: 2">
+    <span class="stat__icon stat__icon--teal"><mat-icon>square_foot</mat-icon></span>
+    <span class="stat__value">{{ stats().surface | number: '1.0-0' }}<small>m²</small></span>
+    <span class="stat__label">Surface totale</span>
+  </li>
+  <li class="stat" style="--i: 3">
+    <span class="stat__icon stat__icon--green"><mat-icon>verified_user</mat-icon></span>
+    <span class="stat__value">{{ stats().insured }}<small>/ {{ stats().count }}</small></span>
+    <span class="stat__label">Assurés</span>
+  </li>
+</ul>
+
+<!-- ===== Toolbar ===== -->
+<section class="toolbar" aria-label="Recherche et filtres">
+  <div class="toolbar__top">
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <span class="visually-hidden">Rechercher un logement</span>
+      <input
+        type="search"
+        placeholder="Rechercher une adresse, une ville, une zone…"
+        [value]="query()"
+        (input)="onSearch($event)"
+        autocomplete="off"
+      />
+      @if (query()) {
+        <button type="button" class="search__clear" aria-label="Effacer la recherche" (click)="query.set('')">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </label>
+
+    <label class="select">
+      <span class="select__label">Type</span>
+      <select [value]="type()" (change)="onType($event)">
+        <option value="ALL">Tous les types</option>
+        @for (t of typeOptions; track t.value) {
+          <option [value]="t.value">{{ t.label }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="select">
+      <span class="select__label">Trier par</span>
+      <select [value]="sort()" (change)="onSort($event)">
+        @for (s of sortOptions; track s.value) {
+          <option [value]="s.value">{{ s.label }}</option>
+        }
+      </select>
+    </label>
+
+    <div class="layout" role="group" aria-label="Affichage">
+      <button
+        type="button"
+        [class.active]="layout() === 'grid'"
+        [attr.aria-pressed]="layout() === 'grid'"
+        matTooltip="Affichage en cartes"
+        (click)="layout.set('grid')"
+      >
+        <mat-icon>grid_view</mat-icon>
+      </button>
+      <button
+        type="button"
+        [class.active]="layout() === 'list'"
+        [attr.aria-pressed]="layout() === 'list'"
+        matTooltip="Affichage en liste"
+        (click)="layout.set('list')"
+      >
+        <mat-icon>view_list</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <div class="chips" role="group" aria-label="Filtrer par statut">
+    @for (f of statutFilters; track f.value) {
+      <button
+        type="button"
+        class="chip"
+        [class.active]="statut() === f.value"
+        [attr.aria-pressed]="statut() === f.value"
+        (click)="statut.set(f.value)"
+      >
+        {{ f.label }}
+        <span class="chip__count">{{ counts()[f.value] }}</span>
+      </button>
+    }
+  </div>
+</section>
+
+<!-- ===== Content ===== -->
+@if (loading()) {
+  <ul class="grid" aria-busy="true" aria-label="Chargement des logements">
+    @for (n of skeletons; track n) {
+      <li class="skeleton" [style.animation-delay.ms]="n * 60">
+        <span class="sk sk--icon"></span>
+        <span class="sk sk--title"></span>
+        <span class="sk sk--line"></span>
+        <span class="sk sk--line sk--short"></span>
+        <span class="sk sk--value"></span>
+      </li>
+    }
+  </ul>
+} @else if (loadError()) {
+  <section class="state" role="alert">
+    <span class="state__icon state__icon--danger"><mat-icon>cloud_off</mat-icon></span>
+    <h2>Impossible de charger vos logements</h2>
+    <p class="gr-muted">Vérifiez votre connexion et que les services sont démarrés, puis réessayez.</p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="load()">
+      <mat-icon>refresh</mat-icon>
+      Réessayer
+    </button>
+  </section>
+} @else if (items().length === 0) {
+  <section class="state">
+    <span class="state__icon"><mat-icon>add_home_work</mat-icon></span>
+    <h2>Vous n'avez pas encore de logement</h2>
+    <p class="gr-muted">
+      Ajoutez votre premier bien : nous lui attribuerons une zone de risque et vous pourrez ensuite
+      demander un devis.
+    </p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="add()">
+      <mat-icon>add</mat-icon>
+      Ajouter mon premier logement
+    </button>
+  </section>
+} @else {
+  <p class="result-count" aria-live="polite">
+    @if (hasFilters()) {
+      <strong>{{ visible().length }}</strong> résultat{{ visible().length > 1 ? 's' : '' }} sur
+      {{ items().length }}
+      <button type="button" class="link" (click)="resetFilters()">Effacer les filtres</button>
+    } @else {
+      <strong>{{ items().length }}</strong> logement{{ items().length > 1 ? 's' : '' }}
+    }
+  </p>
+
+  @if (visible().length === 0) {
+    <section class="state state--compact">
+      <span class="state__icon"><mat-icon>search_off</mat-icon></span>
+      <h2>Aucun logement ne correspond</h2>
+      <p class="gr-muted">Essayez un autre mot-clé ou retirez un filtre.</p>
+      <button mat-stroked-button type="button" (click)="resetFilters()">Effacer les filtres</button>
+    </section>
+  } @else {
+    <ul class="grid" [class.grid--list]="layout() === 'list'">
+      @for (p of visible(); track p.idPropriete; let i = $index) {
+        <li class="item" [style.animation-delay.ms]="(i % 9) * 55">
+          <article class="card" [attr.data-statut]="p.statut">
+            <header class="card__top">
+              <span class="card__icon" [attr.data-type]="p.type">
+                <mat-icon>{{ typeMeta[p.type].icon }}</mat-icon>
+              </span>
+              <span class="badge" [attr.data-tone]="statutMeta[p.statut].tone">
+                <mat-icon>{{ statutMeta[p.statut].icon }}</mat-icon>
+                {{ statutMeta[p.statut].label }}
+              </span>
+            </header>
+
+            <div class="card__body">
+              <p class="card__type">{{ typeMeta[p.type].label }}</p>
+              <h3 class="card__title">{{ p.adresse }}</h3>
+              <p class="card__city"><mat-icon>location_on</mat-icon>{{ p.ville }}</p>
+
+              <ul class="facts">
+                <li><mat-icon>square_foot</mat-icon>{{ p.surfaceM2 | number: '1.0-1' }} m²</li>
+                @if (p.etage !== null) {
+                  <li>
+                    <mat-icon>stairs</mat-icon>{{ p.etage === 0 ? 'Rez-de-chaussée' : 'Étage ' + p.etage }}
+                  </li>
+                }
+                @if (p.anneeConstruction) {
+                  <li><mat-icon>calendar_month</mat-icon>{{ p.anneeConstruction }}</li>
+                }
+              </ul>
+            </div>
+
+            <div class="card__value">
+              <span class="card__value-label">Valeur déclarée</span>
+              <strong>{{ p.valeur | number: '1.0-0' }} <small>TND</small></strong>
+            </div>
+
+            <p class="zone" [class.zone--pending]="!p.zoneId">
+              <mat-icon>{{ p.zoneId ? 'map' : 'hourglass_top' }}</mat-icon>
+              {{ p.zoneId ? 'Zone ' + p.zoneId : 'Zone de risque en attente' }}
+            </p>
+
+            <footer class="card__actions">
+              <button mat-stroked-button type="button" (click)="edit(p)">
+                <mat-icon>edit</mat-icon>
+                Modifier
+              </button>
+              <span
+                [matTooltip]="p.quoteId !== null ? 'Suppression impossible : un devis est lié à ce logement' : 'Supprimer'"
+              >
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="danger"
+                  [disabled]="p.quoteId !== null"
+                  [attr.aria-label]="'Supprimer ' + p.adresse"
+                  (click)="remove(p)"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </span>
+            </footer>
+          </article>
+        </li>
+      }
+
+      @if (!hasFilters() && layout() === 'grid') {
+        <li class="item item--add" [style.animation-delay.ms]="(visible().length % 9) * 55">
+          <button type="button" class="add-tile" (click)="add()">
+            <span class="add-tile__plus"><mat-icon>add</mat-icon></span>
+            <span>Ajouter un logement</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+}
