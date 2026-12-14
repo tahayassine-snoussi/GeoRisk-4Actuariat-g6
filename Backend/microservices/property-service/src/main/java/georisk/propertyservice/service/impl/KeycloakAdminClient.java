@@ -76,6 +76,42 @@ public class KeycloakAdminClient {
         }
     }
 
+    /** Aligne prénom / nom dans Keycloak. Best effort : n'échoue jamais. */
+    public void updateUserQuietly(String keycloakUserId, String email, String prenom, String nom) {
+        Map<String, Object> user = Map.of(
+                "username", email,
+                "email", email,
+                "firstName", prenom,
+                "lastName", nom);
+        try {
+            http.put()
+                    .uri("/admin/realms/{realm}/users/{id}", props.realm(), keycloakUserId)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(user)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RuntimeException e) {
+            log.warn("Could not update Keycloak user {}: {}", keycloakUserId, e.getMessage());
+        }
+    }
+
+    /** Supprime l'utilisateur Keycloak. Déjà absent = succès ; autre échec = exception. */
+    public void deleteUser(String keycloakUserId) {
+        try {
+            http.delete()
+                    .uri("/admin/realms/{realm}/users/{id}", props.realm(), keycloakUserId)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken())
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (HttpClientErrorException.NotFound e) {
+            // déjà supprimé : rien à faire
+        } catch (RestClientException e) {
+            throw new IdentityProviderException(
+                    "Keycloak est indisponible : le compte n'a pas pu être supprimé.", e);
+        }
+    }
+
     /** Token du compte de service, demandé sur le realm admin (master), pas sur georisk. */
     private String adminToken() {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
