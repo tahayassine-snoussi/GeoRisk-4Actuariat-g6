@@ -7,11 +7,10 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { NotificationsStore } from '@core/notifications/notifications.store';
 import { NotifyService } from '@core/notifications/notify.service';
-import { Avatar } from '@shared/ui/avatar/avatar';
 
 @Component({
   selector: 'app-user-menu',
-  imports: [MatButtonModule, MatIconModule, MatMenuModule, MatDividerModule, RouterLink, Avatar],
+  imports: [MatButtonModule, MatIconModule, MatMenuModule, MatDividerModule, RouterLink],
   template: `
     <button
       type="button"
@@ -19,13 +18,12 @@ import { Avatar } from '@shared/ui/avatar/avatar';
       [matMenuTriggerFor]="menu"
       [attr.aria-label]="'Menu du compte de ' + (auth.user()?.prenom ?? '')"
     >
-      <app-avatar [photo]="auth.user()?.photo" [prenom]="auth.user()?.prenom ?? ''" [nom]="auth.user()?.nom ?? ''" />
+      {{ auth.initials() }}
     </button>
 
     <mat-menu #menu="matMenu" xPosition="before">
       @if (auth.user(); as user) {
         <div class="who" role="presentation">
-          <app-avatar class="who__avatar" [photo]="user.photo" [prenom]="user.prenom" [nom]="user.nom" />
           <strong>{{ user.prenom }} {{ user.nom }}</strong>
           <span>{{ user.email }}</span>
         </div>
@@ -48,39 +46,24 @@ import { Avatar } from '@shared/ui/avatar/avatar';
   `,
   styles: `
     .avatar {
-      display: grid;
-      place-items: center;
-      padding: 0;
+      width: 40px;
+      height: 40px;
       margin-left: var(--gr-space-1);
       border: 2px solid var(--gr-sand);
       border-radius: 50%;
-      background: none;
+      background: var(--gr-navy);
+      color: #fff;
+      font: 700 0.9rem var(--gr-font-sans);
       cursor: pointer;
-      transition:
-        transform 0.2s ease,
-        border-color 0.2s ease;
-      --avatar-size: 36px;
-
-      &:hover {
-        transform: scale(1.07);
-        border-color: var(--gr-orange);
-      }
     }
     .who {
       display: grid;
-      justify-items: center;
-      gap: 2px;
-      padding: 14px 20px 12px;
+      padding: 8px 16px 12px;
       line-height: 1.4;
-      text-align: center;
-      --avatar-size: 56px;
       span {
         font-size: 0.85rem;
         color: var(--gr-ink-muted);
       }
-    }
-    .who__avatar {
-      margin-bottom: 6px;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -5,7 +5,8 @@
     "packageManager": "npm",
     "schematicCollections": [
       "angular-eslint"
-    ]
+    ],
+    "analytics": "ba0acb36-1821-42c5-9734-b16a71ae0bf8"
   },
   "newProjectRoot": "projects",
   "projects": {
@@ -26,7 +27,6 @@
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "allowedCommonJsDependencies": ["leaflet"],
             "assets": [
               {
                 "glob": "**/*",
@@ -39,7 +39,6 @@
               "node_modules/@fontsource/public-sans/700.css",
               "node_modules/@fontsource/noto-serif-display/600-italic.css",
               "node_modules/@fontsource/material-symbols-rounded/400.css",
-              "node_modules/leaflet/dist/leaflet.css",
               "src/styles.scss"
             ],
             "stylePreprocessorOptions": {
@@ -58,8 +57,8 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "16kB",
-                  "maximumError": "24kB"
+                  "maximumWarning": "6kB",
+                  "maximumError": "12kB"
                 }
               ],
               "outputHashing": "all"

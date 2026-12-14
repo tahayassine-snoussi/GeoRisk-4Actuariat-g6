@@ -1,0 +1,169 @@
+<!-- ===== Hero ===== -->
+<section class="hero" aria-label="Votre profil">
+  <div class="cover" aria-hidden="true">
+    <span class="blob blob--a"></span>
+    <span class="blob blob--b"></span>
+    <span class="blob blob--c"></span>
+  </div>
+
+  <div class="hero__body">
+    <div class="photo">
+      <app-avatar
+        class="photo__img"
+        [photo]="photo()"
+        [prenom]="form.controls.prenom.value"
+        [nom]="form.controls.nom.value"
+      />
+      <input #file type="file" accept="image/*" class="visually-hidden" (change)="onFile($event)" />
+      <button
+        type="button"
+        class="photo__btn"
+        matTooltip="Changer la photo"
+        aria-label="Changer la photo de profil"
+        [disabled]="uploading()"
+        (click)="file.click()"
+      >
+        @if (uploading()) {
+          <mat-spinner diameter="18" />
+        } @else {
+          <mat-icon>photo_camera</mat-icon>
+        }
+      </button>
+    </div>
+
+    <div class="who">
+      <p class="gr-eyebrow">Mon compte</p>
+      <h1 class="gr-display who__name">{{ form.controls.prenom.value }} {{ form.controls.nom.value }}</h1>
+      <p class="who__mail"><mat-icon>mail</mat-icon>{{ user()?.email }}</p>
+      @if (photo()) {
+        <button type="button" class="link" (click)="removePhoto()">
+          <mat-icon>hide_image</mat-icon> Retirer la photo
+        </button>
+      }
+    </div>
+
+    <ul class="kpis" aria-label="Votre activité">
+      <li>
+        <mat-icon>home_work</mat-icon>
+        <strong>{{ properties().length }}</strong>
+        <span>{{ properties().length > 1 ? 'logements' : 'logement' }}</span>
+      </li>
+      <li>
+        <mat-icon>payments</mat-icon>
+        <strong>{{ totalValue() | number: '1.0-0' }}</strong>
+        <span>TND déclarés</span>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<div class="grid">
+  <!-- ===== Identity form ===== -->
+  <section class="card card--main" style="--i: 0" aria-labelledby="id-title">
+    <header class="card__head">
+      <span class="card__icon"><mat-icon>badge</mat-icon></span>
+      <div>
+        <h2 id="id-title">Informations personnelles</h2>
+        <p class="gr-muted">Ces informations servent à établir vos devis et contrats.</p>
+      </div>
+    </header>
+
+    <form class="form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+      @if (error(); as message) {
+        <div class="alert" role="alert">
+          <mat-icon>error</mat-icon>
+          <span>{{ message }}</span>
+        </div>
+      }
+
+      <div class="row">
+        <mat-form-field>
+          <mat-label>Prénom</mat-label>
+          <input matInput formControlName="prenom" autocomplete="given-name" />
+          <mat-error>{{ fieldError('prenom') }}</mat-error>
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Nom</mat-label>
+          <input matInput formControlName="nom" autocomplete="family-name" />
+          <mat-error>{{ fieldError('nom') }}</mat-error>
+        </mat-form-field>
+      </div>
+
+      <mat-form-field>
+        <mat-label>Téléphone</mat-label>
+        <input matInput type="tel" formControlName="telephone" autocomplete="tel" placeholder="+216 20 000 000" />
+        <mat-icon matIconSuffix>call</mat-icon>
+        <mat-error>{{ fieldError('telephone') }}</mat-error>
+      </mat-form-field>
+
+      <mat-form-field>
+        <mat-label>Adresse e-mail</mat-label>
+        <input matInput type="email" formControlName="email" />
+        <mat-icon matIconSuffix>lock</mat-icon>
+        <mat-hint>C'est votre identifiant de connexion : il ne peut pas être modifié ici.</mat-hint>
+      </mat-form-field>
+
+      <div class="form__actions">
+        @if (changed()) {
+          <span class="pending"><mat-icon>edit_note</mat-icon> Modifications non enregistrées</span>
+        }
+        <button mat-button type="button" [disabled]="!changed() || saving()" (click)="reset()">Annuler</button>
+        <button mat-flat-button class="gr-btn-accent" type="submit" [disabled]="!changed() || saving()">
+          @if (saving()) {
+            <mat-spinner diameter="18" />
+          } @else {
+            <mat-icon>save</mat-icon>
+          }
+          Enregistrer
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ===== Side cards ===== -->
+  <aside class="side">
+    <section class="card" style="--i: 1" aria-labelledby="sec-title">
+      <header class="card__head">
+        <span class="card__icon card__icon--teal"><mat-icon>shield_lock</mat-icon></span>
+        <div>
+          <h2 id="sec-title">Sécurité</h2>
+          <p class="gr-muted">Mot de passe géré par notre fournisseur d'identité.</p>
+        </div>
+      </header>
+      <a mat-stroked-button [href]="accountUrl" target="_blank" rel="noopener">
+        <mat-icon>key</mat-icon>
+        Changer mon mot de passe
+      </a>
+    </section>
+
+    <section class="card" style="--i: 2" aria-labelledby="home-title">
+      <header class="card__head">
+        <span class="card__icon card__icon--orange"><mat-icon>home_work</mat-icon></span>
+        <div>
+          <h2 id="home-title">Mes logements</h2>
+          <p class="gr-muted">Ajoutez ou modifiez vos biens à tout moment.</p>
+        </div>
+      </header>
+      <a mat-stroked-button routerLink="/espace/proprietes">
+        <mat-icon>arrow_forward</mat-icon>
+        Gérer mes logements
+      </a>
+    </section>
+  </aside>
+</div>
+
+<!-- ===== Danger zone ===== -->
+<section class="danger" style="--i: 3" aria-labelledby="danger-title">
+  <span class="danger__icon"><mat-icon>warning</mat-icon></span>
+  <div class="danger__text">
+    <h2 id="danger-title">Zone de danger</h2>
+    <p class="gr-muted">
+      Supprimer votre compte efface définitivement votre profil et vos logements. Impossible si un
+      logement est lié à un devis.
+    </p>
+  </div>
+  <button mat-stroked-button class="danger__btn" type="button" (click)="deleteAccount()">
+    <mat-icon>person_remove</mat-icon>
+    Supprimer mon compte
+  </button>
+</section>

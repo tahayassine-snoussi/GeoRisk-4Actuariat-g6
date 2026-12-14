@@ -1,5 +1,4 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { zoneById } from '@core/data/tunisia-zones';
 import { StatutPropriete, TypeLogement } from '@core/models';
 
 /** Same bounds as ProprieteServiceImpl.verifierValeur on the backend. */
@@ -47,11 +46,4 @@ export function normalize(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
-}
-
-/** "Z02 · Ariana" for a known zone id, otherwise the raw id. */
-export function zoneLabel(zoneId: string | null | undefined): string {
-  if (!zoneId) return '';
-  const zone = zoneById(zoneId);
-  return zone ? `${zone.id} · ${zone.name}` : zoneId;
 }

@@ -11,8 +11,6 @@ export interface AuthUser {
   prenom: string;
   nom: string;
   telephone: string;
-  /** Profile picture (data URL) or null. */
-  photo?: string | null;
   roles: UserRole[];
 }
 

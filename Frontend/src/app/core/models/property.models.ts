@@ -16,16 +16,6 @@ export interface Proprietaire {
   prenom: string;
   email: string;
   telephone: string;
-  /** Profile picture as a data URL (JPEG), or null. */
-  photo?: string | null;
-}
-
-/** Body of PUT /api/proprietaires/me. The e-mail cannot be changed here (it is the Keycloak login). */
-export interface ProfileDraft {
-  prenom: string;
-  nom: string;
-  telephone: string;
-  photo: string | null;
 }
 
 export interface Propriete {
