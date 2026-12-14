@@ -30,6 +30,9 @@ public class Proprietaire {
     String email;
     String telephone;
 
+    /** Photo de profil : data URL JPEG/PNG/WebP (base64), redimensionnée côté Angular (256 px). */
+    @Lob
+    String photo;
 
     @OneToMany(mappedBy = "proprietaire")
     @JsonIgnore

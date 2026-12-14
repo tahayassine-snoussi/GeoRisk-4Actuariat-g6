@@ -122,6 +122,18 @@ svg {
   --mat-snack-bar-button-color: #fff;
 }
 
+// Soft entrance of every page rendered inside the authenticated shell.
+@keyframes gr-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+main#contenu .page > :not(router-outlet) {
+  display: block;
+  animation: gr-page-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -55,6 +55,7 @@ public class ProprieteServiceImpl implements IProprieteService {
     @Override
     @Transactional
     public Propriete create(Propriete propriete) {
+        verifierChamps(propriete);
         verifierValeur(propriete.getValeur());
 
         if (propriete.getProprietaire() == null
@@ -77,6 +78,7 @@ public class ProprieteServiceImpl implements IProprieteService {
     @Override
     @Transactional
     public Propriete update(Long id, Propriete data) {
+        verifierChamps(data);
         verifierValeur(data.getValeur());
 
         Propriete existing = getById(id);
@@ -104,6 +106,43 @@ public class ProprieteServiceImpl implements IProprieteService {
                             + " : suppression interdite");
         }
         repository.delete(existing);
+    }
+
+    /** Champs obligatoires et plausibles : évite les erreurs 500 et les données incohérentes. */
+    private void verifierChamps(Propriete p) {
+        if (p.getAdresse() == null || p.getAdresse().isBlank() || p.getAdresse().length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "L'adresse est obligatoire (200 caractères maximum).");
+        }
+        if (p.getVille() == null || p.getVille().isBlank() || p.getVille().length() > 80) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La ville est obligatoire (80 caractères maximum).");
+        }
+        if (p.getType() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le type de logement est obligatoire.");
+        }
+        if (p.getSurfaceM2() < 9 || p.getSurfaceM2() > 5000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La surface doit être comprise entre 9 et 5000 m².");
+        }
+        int annee = java.time.Year.now().getValue();
+        if (p.getAnneeConstruction() != null
+                && (p.getAnneeConstruction() < 1800 || p.getAnneeConstruction() > annee)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "L'année de construction doit être comprise entre 1800 et " + annee + ".");
+        }
+        if (p.getEtage() != null && (p.getEtage() < 0 || p.getEtage() > 60)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'étage doit être compris entre 0 et 60.");
+        }
+        // 0/0 = « non renseigné » ; sinon le point doit se trouver en Tunisie.
+        boolean renseigne = p.getLatitude() != 0 || p.getLongitude() != 0;
+        if (renseigne && (p.getLatitude() < 30.0 || p.getLatitude() > 37.8
+                || p.getLongitude() < 7.0 || p.getLongitude() > 12.0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "L'emplacement doit se trouver en Tunisie.");
+        }
+        p.setAdresse(p.getAdresse().trim());
+        p.setVille(p.getVille().trim());
     }
 
     private void verifierValeur(BigDecimal valeur) {

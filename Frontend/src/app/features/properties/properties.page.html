@@ -204,7 +204,7 @@
 
             <p class="zone" [class.zone--pending]="!p.zoneId">
               <mat-icon>{{ p.zoneId ? 'map' : 'hourglass_top' }}</mat-icon>
-              {{ p.zoneId ? 'Zone ' + p.zoneId : 'Zone de risque en attente' }}
+              {{ p.zoneId ? 'Zone ' + zoneLabel(p.zoneId) : 'Zone de risque en attente' }}
             </p>
 
             <footer class="card__actions">

@@ -57,6 +57,8 @@ public class SecurityConfig {
                         // Opérations globales sur les propriétaires : admin uniquement
                         .requestMatchers(HttpMethod.GET, "/api/proprietaires").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/proprietaires").hasRole("ADMIN")
+                        // Chaque utilisateur peut supprimer SON compte (doit rester AVANT la règle admin)
+                        .requestMatchers(HttpMethod.DELETE, "/api/proprietaires/me").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/proprietaires/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth

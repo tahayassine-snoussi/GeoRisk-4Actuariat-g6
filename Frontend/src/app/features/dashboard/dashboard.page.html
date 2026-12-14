@@ -1,89 +1,253 @@
-<app-page-header
-  eyebrow="Espace membre"
-  [title]="greeting() + ', ' + (auth.user()?.prenom ?? '') + ' !'"
-  subtitle="Voici un aperçu de vos logements et de vos dossiers."
->
-  <a mat-flat-button class="gr-btn-accent" routerLink="/espace/proprietes">
-    <mat-icon>add_home</mat-icon>
-    Ajouter un logement
-  </a>
-</app-page-header>
+<!-- ===== Hero ===== -->
+<section class="hero" aria-labelledby="hero-title">
+  <span class="hero__blob hero__blob--a" aria-hidden="true"></span>
+  <span class="hero__blob hero__blob--b" aria-hidden="true"></span>
+  <span class="hero__blob hero__blob--c" aria-hidden="true"></span>
 
-<p class="demo-note">
-  <mat-icon>science</mat-icon>
-  Données de démonstration : l'application n'est pas encore reliée aux microservices.
-</p>
-
-@if (summary(); as s) {
-  <ul class="stats" aria-label="Résumé">
-    <li class="stat">
-      <mat-icon class="stat__icon stat__icon--navy">home_work</mat-icon>
-      <span class="stat__value">{{ s.proprietes }}</span>
-      <span class="stat__label">Logements enregistrés</span>
-    </li>
-    <li class="stat">
-      <mat-icon class="stat__icon stat__icon--teal">request_quote</mat-icon>
-      <span class="stat__value">{{ s.validQuotes.length }}</span>
-      <span class="stat__label">Devis en cours de validité</span>
-    </li>
-    <li class="stat">
-      <mat-icon class="stat__icon stat__icon--navy">contract</mat-icon>
-      <span class="stat__value">{{ s.activePolicies.length }}</span>
-      <span class="stat__label">Contrats actifs</span>
-    </li>
-    <li class="stat">
-      <mat-icon class="stat__icon stat__icon--orange">flood</mat-icon>
-      <span class="stat__value">{{ s.openClaims }}</span>
-      <span class="stat__label">Sinistres en cours</span>
-    </li>
-  </ul>
-
-  <div class="grid">
-    <section class="panel" aria-labelledby="quotes-title">
-      <h2 id="quotes-title" class="panel__title">Devis à valider</h2>
-      @for (q of s.validQuotes; track q.id) {
-        <div class="quote">
-          <div>
-            <strong>Devis n°{{ q.id }}</strong>
-            <span class="gr-muted"> · zone {{ q.zone.zoneId }} (score {{ q.zoneScore }}/100)</span>
-            <p class="gr-muted small">Valable jusqu'au {{ q.validUntil | date: 'longDate' }}</p>
-          </div>
-          <span class="quote__premium">{{ q.annualPremium | tnd }}<small>/an</small></span>
-        </div>
-      } @empty {
-        <p class="gr-muted">Aucun devis en attente.</p>
-      }
-      <a mat-button routerLink="/espace/devis">Voir mes devis</a>
-    </section>
-
-    <section class="panel" aria-labelledby="notif-title">
-      <h2 id="notif-title" class="panel__title">Dernières notifications</h2>
-      <ul class="notifs">
-        @for (n of notifications.latest(); track n.id) {
-          <li [class.unread]="!n.read">
-            <strong>{{ n.title }}</strong>
-            <span class="gr-muted small">{{ n.message }}</span>
-          </li>
-        } @empty {
-          <li class="gr-muted">Rien de nouveau.</li>
+  <div class="hero__main">
+    <app-avatar
+      class="hero__avatar"
+      [photo]="auth.user()?.photo"
+      [prenom]="auth.user()?.prenom ?? ''"
+      [nom]="auth.user()?.nom ?? ''"
+    />
+    <div>
+      <p class="hero__date">{{ today | date: 'fullDate' }}</p>
+      <h1 id="hero-title" class="hero__title">{{ greeting() }}, {{ auth.user()?.prenom }} !</h1>
+      <p class="hero__sub">
+        @if (stats().count > 0) {
+          Vous suivez <strong>{{ stats().count }}</strong> logement{{ stats().count > 1 ? 's' : '' }}
+          sur les zones couvertes par GeoRisk Habitat.
+        } @else {
+          Bienvenue ! Ajoutez votre premier logement pour découvrir son niveau de risque d'inondation.
         }
-      </ul>
-      <a mat-button routerLink="/espace/notifications">Toutes les notifications</a>
-    </section>
+      </p>
+      <div class="hero__cta">
+        <a mat-flat-button class="gr-btn-accent" routerLink="/espace/proprietes">
+          <mat-icon>add_home</mat-icon>
+          {{ stats().count > 0 ? 'Gérer mes logements' : 'Ajouter un logement' }}
+        </a>
+        <a mat-stroked-button class="hero__ghost" routerLink="/espace/profil">
+          <mat-icon>person</mat-icon>
+          Mon profil
+        </a>
+      </div>
+    </div>
   </div>
-} @else {
-  <mat-progress-bar mode="indeterminate" aria-label="Chargement du tableau de bord" />
+
+  <div class="hero__progress" role="group" aria-label="Avancement de votre dossier">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="ring__bg" cx="60" cy="60" [attr.r]="radius" />
+      <circle
+        class="ring__fg"
+        cx="60"
+        cy="60"
+        [attr.r]="radius"
+        [attr.stroke-dasharray]="((progress() / 100) * circumference) + ' ' + circumference"
+        [style.--c]="circumference"
+      />
+    </svg>
+    <div class="hero__progress-text">
+      <strong><span [appCountUp]="progress()"></span>%</strong>
+      <span>de votre dossier</span>
+    </div>
+  </div>
+</section>
+
+@if (loadError()) {
+  <section class="alert" role="alert">
+    <mat-icon>cloud_off</mat-icon>
+    <span>Impossible de charger vos logements. Vérifiez que les services sont démarrés.</span>
+    <button mat-stroked-button type="button" (click)="load()">Réessayer</button>
+  </section>
 }
 
-<section class="shortcuts" aria-labelledby="shortcuts-title">
-  <h2 id="shortcuts-title" class="panel__title">Accès rapide</h2>
-  <ul>
-    @for (item of shortcuts; track item.path) {
+<!-- ===== KPIs ===== -->
+<ul class="kpis" aria-label="Résumé">
+  <li class="kpi" style="--i: 0">
+    <span class="kpi__icon kpi__icon--navy"><mat-icon>home_work</mat-icon></span>
+    <span class="kpi__value"><span [appCountUp]="stats().count"></span></span>
+    <span class="kpi__label">{{ stats().count > 1 ? 'Logements enregistrés' : 'Logement enregistré' }}</span>
+  </li>
+  <li class="kpi" style="--i: 1">
+    <span class="kpi__icon kpi__icon--orange"><mat-icon>payments</mat-icon></span>
+    <span class="kpi__value"><span [appCountUp]="stats().value"></span><small>TND</small></span>
+    <span class="kpi__label">Valeur déclarée</span>
+  </li>
+  <li class="kpi" style="--i: 2">
+    <span class="kpi__icon kpi__icon--teal"><mat-icon>square_foot</mat-icon></span>
+    <span class="kpi__value"><span [appCountUp]="stats().surface"></span><small>m²</small></span>
+    <span class="kpi__label">Surface totale</span>
+  </li>
+  <li class="kpi" style="--i: 3">
+    <span class="kpi__icon kpi__icon--green"><mat-icon>verified_user</mat-icon></span>
+    <span class="kpi__value"><span [appCountUp]="stats().insured"></span><small>/ {{ stats().count }}</small></span>
+    <span class="kpi__label">Logements assurés</span>
+    <span class="kpi__bar"><span [style.width.%]="insuredPct()"></span></span>
+  </li>
+</ul>
+
+<!-- ===== Map + status ===== -->
+<div class="row">
+  <section class="panel panel--map" style="--i: 4" aria-labelledby="map-title">
+    <header class="panel__head">
+      <h2 id="map-title"><mat-icon>map</mat-icon> Mes logements sur la carte</h2>
+      <span class="panel__tag">{{ pins().length }} repère{{ pins().length > 1 ? 's' : '' }} · 10 zones couvertes</span>
+    </header>
+    <app-location-picker
+      [readonly]="true"
+      [showChips]="false"
+      [pins]="pins()"
+      height="360px"
+      ariaLabel="Carte de vos logements et des zones couvertes"
+    />
+    <p class="legend">
+      <span><i class="dot dot--zone"></i> Zone couverte (rayon 30 km)</span>
+      <span><i class="dot dot--home"></i> Votre logement</span>
+    </p>
+  </section>
+
+  <div class="stack">
+    <section class="panel" style="--i: 5" aria-labelledby="status-title">
+      <header class="panel__head">
+        <h2 id="status-title"><mat-icon>donut_large</mat-icon> Répartition par statut</h2>
+      </header>
+      @if (stats().count > 0) {
+        <div class="donut">
+          <svg viewBox="0 0 120 120" role="img" aria-label="Répartition de vos logements par statut">
+            <circle class="donut__bg" cx="60" cy="60" [attr.r]="radius" />
+            @for (s of segments(); track s.statut) {
+              <circle
+                class="donut__seg"
+                cx="60"
+                cy="60"
+                [attr.r]="radius"
+                [attr.stroke]="s.color"
+                [attr.stroke-dasharray]="s.length - 2 + ' ' + (circumference - s.length + 2)"
+                [attr.stroke-dashoffset]="-s.offset"
+                [style.--c]="circumference"
+              />
+            }
+          </svg>
+          <div class="donut__center">
+            <strong>{{ stats().count }}</strong>
+            <span>logement{{ stats().count > 1 ? 's' : '' }}</span>
+          </div>
+        </div>
+        <ul class="donut__legend">
+          @for (s of segments(); track s.statut) {
+            <li>
+              <i class="dot" [style.background]="s.color"></i>
+              {{ statutMeta[s.statut].label }}
+              <b>{{ s.count }}</b>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="empty"><mat-icon>add_home_work</mat-icon> Aucun logement pour l'instant.</p>
+      }
+    </section>
+
+    <section class="panel" style="--i: 6" aria-labelledby="steps-title">
+      <header class="panel__head">
+        <h2 id="steps-title"><mat-icon>checklist</mat-icon> Prochaines étapes</h2>
+      </header>
+      <ol class="steps">
+        @for (st of steps(); track st.label) {
+          <li [class.done]="st.done">
+            <a [routerLink]="st.link">
+              <span class="steps__check"><mat-icon>{{ st.done ? 'check' : st.icon }}</mat-icon></span>
+              {{ st.label }}
+            </a>
+          </li>
+        }
+      </ol>
+    </section>
+  </div>
+</div>
+
+<!-- ===== Recent properties + dossier + notifications ===== -->
+<div class="row row--3">
+  <section class="panel" style="--i: 7" aria-labelledby="recent-title">
+    <header class="panel__head">
+      <h2 id="recent-title"><mat-icon>home</mat-icon> Mes derniers logements</h2>
+      <a class="panel__link" routerLink="/espace/proprietes">Tout voir <mat-icon>arrow_forward</mat-icon></a>
+    </header>
+    @if (loading()) {
+      <div class="sk sk--row"></div>
+      <div class="sk sk--row"></div>
+    } @else {
+      <ul class="recent">
+        @for (p of recent(); track p.idPropriete) {
+          <li>
+            <a routerLink="/espace/proprietes" class="recent__item">
+              <span class="recent__icon" [attr.data-type]="p.type"><mat-icon>{{ typeMeta[p.type].icon }}</mat-icon></span>
+              <span class="recent__text">
+                <strong>{{ p.adresse }}</strong>
+                <small>{{ p.ville }}{{ p.zoneId ? ' · ' + zoneLabel(p.zoneId) : '' }}</small>
+              </span>
+              <span class="recent__value">{{ p.valeur | number: '1.0-0' }} <small>TND</small></span>
+            </a>
+          </li>
+        } @empty {
+          <li class="empty"><mat-icon>add_home_work</mat-icon> Ajoutez votre premier logement.</li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section class="panel" style="--i: 8" aria-labelledby="dossier-title">
+    <header class="panel__head">
+      <h2 id="dossier-title"><mat-icon>folder_open</mat-icon> Mon dossier</h2>
+      <span class="panel__tag panel__tag--soon">Bientôt relié</span>
+    </header>
+    <ul class="dossier">
       <li>
+        <mat-icon>request_quote</mat-icon>
+        <span>Devis valides</span>
+        <b>{{ dossier()?.validQuotes ?? 0 }}</b>
+      </li>
+      <li>
+        <mat-icon>contract</mat-icon>
+        <span>Contrats actifs</span>
+        <b>{{ dossier()?.activePolicies ?? 0 }}</b>
+      </li>
+      <li>
+        <mat-icon>flood</mat-icon>
+        <span>Sinistres en cours</span>
+        <b>{{ dossier()?.openClaims ?? 0 }}</b>
+      </li>
+    </ul>
+  </section>
+
+  <section class="panel" style="--i: 9" aria-labelledby="notif-title">
+    <header class="panel__head">
+      <h2 id="notif-title"><mat-icon>notifications</mat-icon> Notifications</h2>
+      <a class="panel__link" routerLink="/espace/notifications">Tout voir <mat-icon>arrow_forward</mat-icon></a>
+    </header>
+    <ul class="notifs">
+      @for (n of notifications.latest(); track n.id) {
+        <li [class.unread]="!n.read">
+          <strong>{{ n.title }}</strong>
+          <span class="gr-muted">{{ n.message }}</span>
+        </li>
+      } @empty {
+        <li class="empty"><mat-icon>notifications_none</mat-icon> Rien de nouveau.</li>
+      }
+    </ul>
+  </section>
+</div>
+
+<!-- ===== Shortcuts ===== -->
+<section class="shortcuts" aria-labelledby="shortcuts-title">
+  <h2 id="shortcuts-title" class="shortcuts__title">Accès rapide</h2>
+  <ul>
+    @for (item of shortcuts; track item.path; let i = $index) {
+      <li [style.--i]="i">
         <a [routerLink]="item.path" class="shortcut">
-          <mat-icon>{{ item.icon }}</mat-icon>
-          <span>{{ item.label }}</span>
-          <small>{{ item.service }}</small>
+          <span class="shortcut__icon"><mat-icon>{{ item.icon }}</mat-icon></span>
+          <span class="shortcut__label">{{ item.label }}</span>
+          <mat-icon class="shortcut__arrow">arrow_forward</mat-icon>
         </a>
       </li>
     }
