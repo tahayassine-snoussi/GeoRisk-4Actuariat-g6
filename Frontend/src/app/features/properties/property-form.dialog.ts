@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
@@ -15,7 +16,9 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PropertyApi } from '@core/api/property.api';
 import { Propriete, ProprieteDraft, TypeLogement } from '@core/models';
+import { TUNISIA_BOUNDS, nearestZone } from '@core/data/tunisia-zones';
 import { errorMessage } from '@shared/forms/form-validation';
+import { LocationPicker, MapPoint } from '@shared/ui/location-picker/location-picker';
 import { TYPE_OPTIONS, VALEUR_MAX, VALEUR_MIN, httpMessage } from './property.helpers';
 
 export interface PropertyFormData {
@@ -39,6 +42,8 @@ const integer = (control: AbstractControl): ValidationErrors | null => {
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    LocationPicker,
+    DecimalPipe,
   ],
   templateUrl: './property-form.dialog.html',
   styleUrl: './property-form.dialog.scss',
@@ -84,12 +89,14 @@ export class PropertyFormDialog {
       Validators.max(VALEUR_MAX),
     ]),
     latitude: this.fb.control<number | null>(this.coord(this.editing?.latitude), [
-      Validators.min(-90),
-      Validators.max(90),
+      Validators.required,
+      Validators.min(TUNISIA_BOUNDS.south),
+      Validators.max(TUNISIA_BOUNDS.north),
     ]),
     longitude: this.fb.control<number | null>(this.coord(this.editing?.longitude), [
-      Validators.min(-180),
-      Validators.max(180),
+      Validators.required,
+      Validators.min(TUNISIA_BOUNDS.west),
+      Validators.max(TUNISIA_BOUNDS.east),
     ]),
   });
 
@@ -97,6 +104,34 @@ export class PropertyFormDialog {
   protected readonly type = toSignal(this.form.controls.type.valueChanges, {
     initialValue: this.form.controls.type.value,
   });
+
+  protected readonly latitude = toSignal(this.form.controls.latitude.valueChanges, {
+    initialValue: this.form.controls.latitude.value,
+  });
+  protected readonly longitude = toSignal(this.form.controls.longitude.valueChanges, {
+    initialValue: this.form.controls.longitude.value,
+  });
+
+  /** Zone found from the chosen point (null until a point is chosen). */
+  protected readonly match = computed(() => {
+    const lat = this.latitude();
+    const lon = this.longitude();
+    return lat !== null && lon !== null ? nearestZone(lat, lon) : null;
+  });
+
+  protected readonly submitted = signal(false);
+
+  /** Called when the user clicks the map, drags the pin or uses "Ma position". */
+  protected onPick(point: MapPoint): void {
+    const { latitude, longitude, ville } = this.form.controls;
+    latitude.setValue(point.lat);
+    longitude.setValue(point.lon);
+    latitude.markAsDirty();
+    longitude.markAsDirty();
+    // Suggest the city from the zone, unless the user already typed one.
+    const found = nearestZone(point.lat, point.lon);
+    if (found.covered && (!ville.value.trim() || !ville.dirty)) ville.setValue(found.zone.name);
+  }
 
   protected fieldError(control: AbstractControl | null): string {
     const errors = control?.errors;
@@ -109,6 +144,7 @@ export class PropertyFormDialog {
 
   protected submit(): void {
     this.error.set(null);
+    this.submitted.set(true);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -124,8 +160,8 @@ export class PropertyFormDialog {
       etage: v.type === 'APPARTEMENT' ? v.etage : null,
       latitude: v.latitude ?? 0,
       longitude: v.longitude ?? 0,
-      // The backend overwrites every field on update: send the zone back unchanged.
-      zoneId: this.editing?.zoneId ?? null,
+      // Zone of the chosen point (null outside the covered area). The backend overwrites every field.
+      zoneId: this.zoneToSend(v.latitude, v.longitude),
     };
 
     this.saving.set(true);
@@ -141,6 +177,12 @@ export class PropertyFormDialog {
         this.error.set(httpMessage(e, "Enregistrement impossible pour le moment."));
       },
     });
+  }
+
+  private zoneToSend(lat: number | null, lon: number | null): string | null {
+    if (lat === null || lon === null) return this.editing?.zoneId ?? null;
+    const found = nearestZone(lat, lon);
+    return found.covered ? found.zone.id : null;
   }
 
   /** 0 means "not provided" (the backend stores primitives). */

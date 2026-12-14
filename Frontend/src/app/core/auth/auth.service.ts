@@ -83,6 +83,19 @@ export class AuthService {
     );
   }
 
+  /** Updates the displayed user (after a profile edit) and keeps the stored session in sync. */
+  patchUser(changes: Partial<AuthUser>): void {
+    const s = this.session();
+    if (!s) return;
+    this.start({ ...s, user: { ...s.user, ...changes } });
+  }
+
+  /** Drops the local session without calling the identity provider (account already deleted). */
+  endSessionLocally(redirectTo = '/'): void {
+    this.clear();
+    void this.router.navigateByUrl(redirectTo);
+  }
+
   logout(redirectTo = '/'): void {
     const refreshToken = this.session()?.refreshToken;
     this.clear();

@@ -10,7 +10,7 @@ import { NotifyService } from '@core/notifications/notify.service';
 import { PageHeader } from '@shared/ui/page-header/page-header';
 import { DeletePropertyData, DeletePropertyDialog } from './delete-property.dialog';
 import { PropertyFormData, PropertyFormDialog } from './property-form.dialog';
-import { STATUT_META, TYPE_META, TYPE_OPTIONS, normalize } from './property.helpers';
+import { STATUT_META, TYPE_META, TYPE_OPTIONS, normalize, zoneLabel } from './property.helpers';
 
 type StatutFilter = StatutPropriete | 'ALL';
 type TypeFilter = TypeLogement | 'ALL';
@@ -30,6 +30,7 @@ export class PropertiesPage {
   private readonly dialog = inject(MatDialog);
   private readonly notify = inject(NotifyService);
 
+  protected readonly zoneLabel = zoneLabel;
   protected readonly typeMeta = TYPE_META;
   protected readonly statutMeta = STATUT_META;
   protected readonly typeOptions = TYPE_OPTIONS;
@@ -91,7 +92,7 @@ export class PropertiesPage {
       if (type !== 'ALL' && p.type !== type) return false;
       if (!q) return true;
       const haystack = normalize(
-        [p.adresse, p.ville, p.zoneId ?? '', TYPE_META[p.type].label].join(' '),
+        [p.adresse, p.ville, p.zoneId ?? '', zoneLabel(p.zoneId), TYPE_META[p.type].label].join(' '),
       );
       return haystack.includes(q);
     });
@@ -162,7 +163,7 @@ export class PropertiesPage {
     this.dialog
       .open<PropertyFormDialog, PropertyFormData, Propriete>(PropertyFormDialog, {
         data: { propriete },
-        width: '720px',
+        width: '1020px',
         maxWidth: '96vw',
         autoFocus: 'first-tabbable',
       })

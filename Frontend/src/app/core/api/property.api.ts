@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { API_ROUTES } from '../config/api-routes';
 import { MOCK_PROPRIETAIRE, MOCK_PROPRIETES } from '../mock/mock-data';
 import { mockResponder } from '../mock/mock-utils';
-import { Propriete, ProprieteDraft, Proprietaire } from '../models';
+import { ProfileDraft, Propriete, ProprieteDraft, Proprietaire } from '../models';
 
 /**
  * MS1 — property-service, through the gateway (API_ROUTES.property).
@@ -25,6 +25,12 @@ export abstract class PropertyApi {
   /** Used by the dashboard. The backend answers 403 for an id other than the caller's. */
   abstract listByOwner(idProprietaire: number): Observable<Propriete[]>;
   abstract getOwner(idProprietaire: number): Observable<Proprietaire>;
+
+  // ---- Profile of the logged-in owner (GET / PUT / DELETE /api/proprietaires/me) ----
+  abstract me(): Observable<Proprietaire>;
+  abstract updateMe(draft: ProfileDraft): Observable<Proprietaire>;
+  /** Deletes the account, its properties and the Keycloak user. 409 when a property has a quote. */
+  abstract deleteMe(): Observable<void>;
 }
 
 /** Real implementation: HTTP calls to the gateway (the auth interceptor adds the token). */
@@ -60,6 +66,18 @@ export class HttpPropertyApi extends PropertyApi {
   getOwner(idProprietaire: number): Observable<Proprietaire> {
     return this.http.get<Proprietaire>(`${API_ROUTES.property.proprietaires}/${idProprietaire}`);
   }
+
+  me(): Observable<Proprietaire> {
+    return this.http.get<Proprietaire>(`${API_ROUTES.property.proprietaires}/me`);
+  }
+
+  updateMe(draft: ProfileDraft): Observable<Proprietaire> {
+    return this.http.put<Proprietaire>(`${API_ROUTES.property.proprietaires}/me`, draft);
+  }
+
+  deleteMe(): Observable<void> {
+    return this.http.delete<void>(`${API_ROUTES.property.proprietaires}/me`);
+  }
 }
 
 /** In-memory implementation (demo mode, useMockAuth = true). Keeps its state while the app runs. */
@@ -68,6 +86,7 @@ export class MockPropertyApi extends PropertyApi {
   private readonly respond = mockResponder();
   private store: Propriete[] = structuredClone(MOCK_PROPRIETES);
   private nextId = Math.max(0, ...MOCK_PROPRIETES.map((p) => p.idPropriete)) + 1;
+  private owner: Proprietaire = { ...MOCK_PROPRIETAIRE, photo: null };
 
   list(): Observable<Propriete[]> {
     return this.respond.ok(this.store);
@@ -121,5 +140,19 @@ export class MockPropertyApi extends PropertyApi {
     return idProprietaire === MOCK_PROPRIETAIRE.idProprietaire
       ? this.respond.ok(MOCK_PROPRIETAIRE)
       : this.respond.fail('Propriétaire introuvable', 404);
+  }
+
+  me(): Observable<Proprietaire> {
+    return this.respond.ok(this.owner);
+  }
+
+  updateMe(draft: ProfileDraft): Observable<Proprietaire> {
+    this.owner = { ...this.owner, ...draft };
+    return this.respond.ok(this.owner);
+  }
+
+  deleteMe(): Observable<void> {
+    this.store = [];
+    return this.respond.ok(undefined);
   }
 }

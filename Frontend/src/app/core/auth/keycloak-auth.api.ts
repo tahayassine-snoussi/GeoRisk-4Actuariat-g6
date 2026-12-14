@@ -114,6 +114,7 @@ export class KeycloakAuthApi extends AuthApi {
             prenom: p.prenom ?? '',
             nom: p.nom ?? '',
             telephone: p.telephone ?? '',
+            photo: p.photo ?? null,
             roles: rolesOf(tokens.accessToken),
           },
         })),
