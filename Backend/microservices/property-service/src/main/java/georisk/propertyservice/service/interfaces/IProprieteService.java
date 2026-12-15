@@ -14,4 +14,6 @@ public interface IProprieteService {
     Propriete create(Propriete propriete);
     Propriete update(Long id, Propriete propriete);
     void delete(Long id);
+    // communication asynchrone
+    void marquerAssuree(Long proprieteId, Long quoteId);
 }

@@ -151,4 +151,18 @@ public class ProprieteServiceImpl implements IProprieteService {
                     "La valeur doit être comprise entre 20 000 et 2 000 000 TND");
         }
     }
+
+    // communication asynchrone
+    @Override
+    @Transactional
+    public void marquerAssuree(Long proprieteId, Long quoteId) {
+        Propriete p = getById(proprieteId);          // 404 si introuvable
+        if (p.getStatut() == StatutPropriete.ASSUREE) {
+            return;                                  // idempotent : message déjà traité
+        }
+        p.setStatut(StatutPropriete.ASSUREE);
+        if (quoteId != null) p.setQuoteId(quoteId);
+        repository.save(p);
+    }
+
 }
