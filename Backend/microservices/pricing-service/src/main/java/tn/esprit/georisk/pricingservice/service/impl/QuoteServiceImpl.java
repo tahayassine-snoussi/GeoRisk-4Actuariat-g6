@@ -5,11 +5,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.georisk.pricingservice.domain.entities.Quote;
+import tn.esprit.georisk.pricingservice.domain.entities.ZoneRiskCache;
 import tn.esprit.georisk.pricingservice.domain.enums.QuoteStatus;
 import tn.esprit.georisk.pricingservice.repository.QuoteRepository;
 import tn.esprit.georisk.pricingservice.service.interfaces.IQuoteService;
-import tn.esprit.georisk.pricingservice.domain.entities.ZoneRiskCache;
 import tn.esprit.georisk.pricingservice.service.interfaces.IZoneRiskCacheService;
+import tn.esprit.georisk.pricingservice.web.dto.QuoteRequest;
+
 import java.time.LocalDate;
 import java.util.List;
 
@@ -19,6 +21,7 @@ public class QuoteServiceImpl implements IQuoteService {
 
     private final QuoteRepository repository;
     private final IZoneRiskCacheService zoneService;
+
     @Override
     public List<Quote> getAll() {
         return repository.findAll();
@@ -37,31 +40,22 @@ public class QuoteServiceImpl implements IQuoteService {
     }
 
     @Override
-    public Quote create(Quote quote) {
-        quote.setId(null);                                   // l'id est généré par la base
+    public Quote create(QuoteRequest request) {
+        Quote quote = new Quote();
+        applyRequest(quote, request);                        // champs envoyés par le client
         quote.setStatus(QuoteStatus.VALID);                  // un nouveau devis est toujours VALID
         quote.setValidUntil(LocalDate.now().plusDays(30));   // valable 30 jours
-        ZoneRiskCache zone = zoneService.getById(quote.getZone().getZoneId()); // 404 si la zone n'existe pas
-        quote.setZone(zone);
-        quote.setZoneScore(zone.getScore());   // score figé au moment du devis
         return repository.save(quote);
     }
 
     @Override
-    public Quote update(Long id, Quote quote) {
+    public Quote update(Long id, QuoteRequest request) {
         Quote existing = getById(id);                        // 404 si absent
         if (existing.getStatus() != QuoteStatus.VALID) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Le devis " + id + " n'est plus modifiable (" + existing.getStatus() + ")");
         }
-        existing.setProprieteId(quote.getProprieteId());
-        ZoneRiskCache zone = zoneService.getById(quote.getZone().getZoneId());
-        existing.setZone(zone);
-        existing.setZoneScore(zone.getScore());
-        existing.setInsuredValue(quote.getInsuredValue());
-        existing.setDeductible(quote.getDeductible());
-        existing.setPurePremium(quote.getPurePremium());
-        existing.setAnnualPremium(quote.getAnnualPremium());
+        applyRequest(existing, request);                     // status et validUntil inchangés
         return repository.save(existing);
     }
 
@@ -73,5 +67,17 @@ public class QuoteServiceImpl implements IQuoteService {
                     "Un devis accepté est lié à une police : suppression interdite");
         }
         repository.delete(existing);
+    }
+
+    /** Copie les données du client dans l'entité et fige le score de la zone. */
+    private void applyRequest(Quote quote, QuoteRequest request) {
+        ZoneRiskCache zone = zoneService.getById(request.zoneId());   // 404 si la zone n'existe pas
+        quote.setProprieteId(request.proprieteId());
+        quote.setZone(zone);
+        quote.setZoneScore(zone.getScore());                          // score figé au moment du devis
+        quote.setInsuredValue(request.insuredValue());
+        quote.setDeductible(request.deductible());
+        quote.setPurePremium(request.purePremium());
+        quote.setAnnualPremium(request.annualPremium());
     }
 }

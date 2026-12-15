@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import tn.esprit.georisk.pricingservice.domain.entities.Quote;
 import tn.esprit.georisk.pricingservice.service.interfaces.IQuoteService;
 import jakarta.validation.Valid;
+import tn.esprit.georisk.pricingservice.web.dto.QuoteRequest;
 import java.util.List;
 
 @RestController
@@ -28,15 +29,14 @@ public class QuoteRestController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Quote create(@Valid @RequestBody Quote quote) {
-        return service.create(quote);
+    public Quote create(@Valid @RequestBody QuoteRequest request) {
+        return service.create(request);
     }
 
     @PutMapping("/{id}")
-    public Quote update(@PathVariable Long id, @Valid @RequestBody Quote quote) {
-        return service.update(id, quote);
+    public Quote update(@PathVariable Long id, @Valid @RequestBody QuoteRequest request) {
+        return service.update(id, request);
     }
-
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

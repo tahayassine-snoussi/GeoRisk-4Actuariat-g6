@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -28,10 +29,11 @@ public class ZoneRiskCache {
     @NotBlank(message = "zoneId est obligatoire")
     private String zoneId;          // identifiant de la zone chez MS5 : pas de génération automatique
 
+    @NotNull(message = "le score est obligatoire")
     @Min(value = 0, message = "le score doit être entre 0 et 100")
     @Max(value = 100, message = "le score doit être entre 0 et 100")
     @Column(nullable = false)
-    private int score;              // de 0 à 100
+    private Integer score;          // de 0 à 100           // de 0 à 100
 
     private LocalDateTime updatedAt;
 }
