@@ -80,4 +80,17 @@ public class QuoteServiceImpl implements IQuoteService {
         quote.setPurePremium(request.purePremium());
         quote.setAnnualPremium(request.annualPremium());
     }
+    @Override
+    public void markAccepted(Long quoteId) {
+        Quote quote = getById(quoteId);                    // 404 si le devis n'existe pas
+        if (quote.getStatus() == QuoteStatus.ACCEPTED) {
+            return;                                        // idempotent : message déjà traité
+        }
+        if (quote.getStatus() != QuoteStatus.VALID) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le devis " + quoteId + " ne peut pas être accepté (" + quote.getStatus() + ")");
+        }
+        quote.setStatus(QuoteStatus.ACCEPTED);
+        repository.save(quote);
+    }
 }

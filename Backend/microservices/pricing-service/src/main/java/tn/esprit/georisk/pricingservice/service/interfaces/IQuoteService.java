@@ -12,4 +12,6 @@ public interface IQuoteService {
     Quote create(QuoteRequest request);
     Quote update(Long id, QuoteRequest request);
     void delete(Long id);
+    // communication asynchrone : un contrat a été émis à partir de ce devis
+    void markAccepted(Long quoteId);
 }
