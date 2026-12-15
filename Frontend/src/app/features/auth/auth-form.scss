@@ -1,0 +1,76 @@
+// Shared by the auth forms.
+@use 'mixins' as gr;
+
+.form {
+  display: grid;
+  gap: var(--gr-space-3);
+}
+
+.row {
+  display: grid;
+  gap: var(--gr-space-3);
+
+  @include gr.from(sm) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gr-space-2);
+  padding: var(--gr-space-3) var(--gr-space-4);
+  border-radius: var(--gr-radius-md);
+  background: var(--gr-danger-100);
+  color: var(--gr-danger);
+  font-weight: 600;
+}
+
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gr-space-2);
+  padding: var(--gr-space-3) var(--gr-space-4);
+  border-radius: var(--gr-radius-md);
+  background: var(--gr-teal-100);
+  color: var(--gr-ink);
+  font-size: 0.9rem;
+
+  mat-icon {
+    color: var(--gr-teal-strong);
+  }
+
+  code {
+    font-weight: 700;
+  }
+}
+
+.between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--gr-space-2);
+  flex-wrap: wrap;
+}
+
+.submit {
+  height: 48px;
+  font-size: 1rem;
+  margin-top: var(--gr-space-2);
+}
+
+.switch {
+  margin: var(--gr-space-4) 0 0;
+  text-align: center;
+  color: var(--gr-ink-muted);
+
+  a {
+    font-weight: 700;
+    color: var(--gr-orange-strong);
+  }
+}
+
+.link {
+  font-weight: 600;
+  font-size: 0.92rem;
+}

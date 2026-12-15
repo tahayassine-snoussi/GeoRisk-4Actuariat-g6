@@ -8,4 +8,8 @@ import java.util.Optional;
 public interface ProprietaireRepository extends JpaRepository<Proprietaire, Long> {
 
     Optional<Proprietaire> findByKeycloakUserId(String keycloakUserId);
+
+    Optional<Proprietaire> findByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCase(String email);
 }

@@ -44,3 +44,16 @@ app.include_router(weather.router)
 app.include_router(risk.router)
 app.include_router(alerts.router)
 app.include_router(events.router)
+
+
+# Swagger UI du gateway n'accepte que OpenAPI 3.0.x -> on force 3.0.3
+_default_openapi = app.openapi
+
+
+def custom_openapi():
+    schema = _default_openapi()
+    schema["openapi"] = "3.0.3"
+    return schema
+
+
+app.openapi = custom_openapi

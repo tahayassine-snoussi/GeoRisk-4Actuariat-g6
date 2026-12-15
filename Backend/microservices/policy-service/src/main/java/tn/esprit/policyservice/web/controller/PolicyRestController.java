@@ -1,6 +1,7 @@
 package tn.esprit.policyservice.web.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,12 +38,13 @@ public class PolicyRestController {
     }
 
     @PatchMapping("/{id}")
-    public PolicyResponse patch(@PathVariable Long id, @RequestBody PolicyPatchRequest request) {
+    public PolicyResponse patch(@PathVariable @Positive(message = "id doit être positif") Long id,
+                                @Valid @RequestBody PolicyPatchRequest request) {
         return service.patch(id, request);
     }
 
     @GetMapping("/{id}")
-    public PolicyResponse get(@PathVariable Long id) {
+    public PolicyResponse get(@PathVariable @Positive(message = "id doit être positif") Long id) {
         return service.findById(id);
     }
 

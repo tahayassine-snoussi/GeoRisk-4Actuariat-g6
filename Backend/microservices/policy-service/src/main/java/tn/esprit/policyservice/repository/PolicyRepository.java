@@ -7,6 +7,10 @@ import tn.esprit.policyservice.domain.enums.PolicyStatus;
 import java.util.List;
 
 public interface PolicyRepository extends JpaRepository<Policy, Long> {
+
     boolean existsByQuoteId(Long quoteId);
+
     List<Policy> findByZoneIdAndStatus(String zoneId, PolicyStatus status);
+
+    long countByStatus(PolicyStatus status);
 }

@@ -1,0 +1,147 @@
+// Global styles. Component styles stay in their own .scss files and only use tokens.
+@use 'tokens';
+@use 'material-theme';
+@use 'mixins' as gr;
+
+// Fonts are self-hosted via @fontsource (declared in angular.json -> styles).
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--gr-header-h) + 8px);
+}
+
+body {
+  font-family: var(--gr-font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--gr-ink);
+  background: var(--gr-cream);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0 0 var(--gr-space-3);
+  line-height: 1.2;
+  color: var(--gr-navy);
+}
+
+p {
+  margin: 0 0 var(--gr-space-3);
+}
+
+a {
+  color: var(--gr-navy);
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+:focus-visible {
+  @include gr.focus-ring;
+}
+
+// Material Symbols as the default <mat-icon> font set (see app.config.ts).
+.material-symbols-rounded {
+  font-family: 'Material Symbols Rounded';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+// ---- Utility classes (kept short on purpose) --------------------------------
+.gr-container {
+  @include gr.container;
+}
+
+.gr-display {
+  @include gr.display-title;
+}
+
+.gr-eyebrow {
+  @include gr.eyebrow;
+}
+
+.gr-muted {
+  color: var(--gr-ink-muted);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// Brand accent button (warm orange) on top of Material's filled button.
+.mat-mdc-unelevated-button.gr-btn-accent,
+.mat-mdc-button-base.gr-btn-accent {
+  --mat-button-filled-container-color: var(--gr-orange-strong);
+  --mat-button-filled-label-text-color: #fff;
+}
+
+// Snackbar variants used by NotifyService.
+.gr-snack {
+  &--success {
+    --mat-snack-bar-container-color: var(--gr-success);
+  }
+  &--error {
+    --mat-snack-bar-container-color: var(--gr-danger);
+  }
+  &--info {
+    --mat-snack-bar-container-color: var(--gr-navy);
+  }
+  --mat-snack-bar-supporting-text-color: #fff;
+  --mat-snack-bar-button-color: #fff;
+}
+
+// Soft entrance of every page rendered inside the authenticated shell.
+@keyframes gr-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+main#contenu .page > :not(router-outlet) {
+  display: block;
+  animation: gr-page-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

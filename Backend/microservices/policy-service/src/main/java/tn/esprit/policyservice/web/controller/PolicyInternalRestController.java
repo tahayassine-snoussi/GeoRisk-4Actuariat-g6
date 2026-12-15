@@ -1,5 +1,7 @@
 package tn.esprit.policyservice.web.controller;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,12 +25,12 @@ public class PolicyInternalRestController {
     }
 
     @GetMapping("/{id}/coverage")
-    public CoverageResponse coverage(@PathVariable Long id) {
+    public CoverageResponse coverage(@PathVariable @Positive(message = "id doit être positif") Long id) {
         return service.getCoverage(id);
     }
 
     @GetMapping
-    public List<PolicyResponse> list(@RequestParam String zoneId,
+    public List<PolicyResponse> list(@RequestParam @NotBlank(message = "zoneId est obligatoire") String zoneId,
                                      @RequestParam(defaultValue = "ACTIVE") PolicyStatus status) {
         return service.findByZoneAndStatus(zoneId, status);
     }

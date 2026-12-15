@@ -1,0 +1,74 @@
+@use 'mixins' as gr;
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--gr-surface);
+  border-bottom: 1px solid var(--gr-line);
+  box-shadow: var(--gr-shadow-sm);
+}
+
+.inner {
+  height: var(--gr-header-h);
+  display: flex;
+  align-items: center;
+  gap: var(--gr-space-3);
+}
+
+.brand {
+  text-decoration: none;
+}
+
+.links {
+  display: none;
+  gap: var(--gr-space-1);
+  margin-left: var(--gr-space-5);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: var(--gr-radius-pill);
+    color: var(--gr-ink-muted);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+    transition:
+      background 0.15s ease,
+      color 0.15s ease;
+
+    mat-icon {
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+    }
+
+    &:hover {
+      background: var(--gr-cream);
+      color: var(--gr-navy);
+    }
+
+    &.active {
+      background: var(--gr-navy-100);
+      color: var(--gr-navy);
+    }
+  }
+}
+
+.tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--gr-space-1);
+}
+
+@include gr.from(lg) {
+  .links {
+    display: flex;
+  }
+  .burger {
+    display: none;
+  }
+}

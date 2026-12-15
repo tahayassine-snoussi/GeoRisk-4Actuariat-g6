@@ -1,0 +1,534 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage[autospacing=false]{french}
+\setmainfont{Latin Modern Roman}[SmallCapsFont={Latin Modern Roman Caps}]
+\setsansfont{Latin Modern Sans}
+\setmonofont{Latin Modern Mono}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{pdflscape}
+\usepackage{fancyhdr}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\captionsetup{font=small,labelsep=endash}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small GeoRisk Habitat}
+\rhead{\small Dossier de conception -- version allégée}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+% ---------------------------------------------------------------- page de garde
+\begin{titlepage}
+\centering
+{\large École Supérieure Privée d'Ingénierie et de Technologies (ESPRIT)\par}
+\vspace{0.3cm}
+{\large Module~: Architecture Web Distribuée\par}
+\vspace{3.5cm}
+\rule{\linewidth}{0.6pt}\par
+\vspace{0.4cm}
+{\LARGE\bfseries GeoRisk Habitat\par}
+\vspace{0.3cm}
+{\large Assurance habitation et risque d'inondation\par}
+\vspace{0.4cm}
+\rule{\linewidth}{0.6pt}\par
+\vspace{1cm}
+{\large Dossier de conception -- version allégée\par}
+\vspace{0.2cm}
+{\normalsize après le retour de la validation 1\par}
+\vfill
+\begin{flushleft}
+\textbf{Réalisé par~:} 4\textsuperscript{e} Actuariat, groupe 6\\[4pt]
+\begin{tabular}{@{}ll}
+Taha Yassine Snoussi & MS1 -- property-service \\
+Fathi Mejri & MS2 -- policy-service \\
+Mariem Amdouni & MS3 -- pricing-service \\
+Molka Baccari & MS4 -- claims-service \\
+\end{tabular}\\[10pt]
+\textbf{Dépôt~:} \url{https://github.com/tahayassine-snoussi/GeoRisk-4Actuariat-g6}
+\end{flushleft}
+\vspace{1cm}
+{Année universitaire 2026--2027\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ================================================================ 1
+\section{Description du sujet}
+
+\subsection{Contexte et problématique}
+En assurance habitation, la prime est généralement fixée à partir de grandes catégories (type de logement, région). Le risque réel de la zone où se trouve le logement n'est pas vraiment mesuré, et l'assureur n'intervient qu'après le sinistre. Or, pour une inondation, quelques heures d'avance suffisent souvent à limiter les dégâts.
+
+La question à laquelle nous voulons répondre est donc~: comment tarifer plus justement le risque d'inondation d'un logement, prévenir l'assuré avant le sinistre, et se servir des sinistres réels pour corriger le niveau de risque des zones\,?
+
+\subsection{Solution proposée}
+GeoRisk Habitat est une plateforme d'assurance habitation qui s'appuie sur un score de risque par zone géographique. Elle repose sur trois idées~:
+\begin{itemize}
+  \item \emph{tarifer}~: la prime dépend du score de risque de la zone (de 0 à 100) et des caractéristiques du logement\,;
+  \item \emph{anticiper}~: à partir des prévisions météo, on estime une probabilité d'inondation par zone et on alerte les assurés concernés\,;
+  \item \emph{apprendre}~: chaque alerte est marquée confirmée ou fausse alerte, et les sinistres payés font évoluer le score de la zone.
+\end{itemize}
+
+\subsection{Périmètre de la première version}
+Nous traitons un seul aléa, l'inondation, sur dix zones prédéfinies (de Tunis Centre à Sfax). Seuls les logements sont assurés~; les objets de valeur sont reportés à une version ultérieure. Le parcours couvert va de l'enregistrement du logement jusqu'au paiement du sinistre, qui reste simulé. Le champ \code{hazard} de la police permettra d'ajouter d'autres aléas (incendie, grêle) sans changer l'architecture.
+
+% ================================================================ 2
+\section{Acteurs et fonctionnalités}
+
+\subsection{Acteurs}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l Y l@{}}
+\toprule
+Acteur & Rôle & Rôle Keycloak \\
+\midrule
+Propriétaire & Enregistre ses logements, négocie et signe son contrat, reçoit les alertes, déclare et suit ses sinistres & \code{OWNER} \\
+Assureur & Affecte les experts, décide des indemnisations & \code{INSURER} \\
+Expert & Évalue le dommage et dépose le rapport d'expertise & \code{EXPERT} \\
+Administrateur & Gère les zones et lance les simulations de pluie & \code{ADMIN} \\
+Compte technique & Utilisé par les services pour s'appeler entre eux & \code{SERVICE} \\
+Open-Meteo & Système externe qui fournit les prévisions de pluie & -- \\
+\bottomrule
+\end{tabularx}
+\caption{Acteurs du système}
+\end{table}
+
+\subsection{Diagramme de cas d'utilisation}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth,height=0.7\textheight,keepaspectratio]{fig/01_cas_utilisation.pdf}
+\caption{Diagramme de cas d'utilisation}
+\end{figure}
+
+\subsection{Fonctionnalités principales}
+\begin{enumerate}
+  \item Le propriétaire enregistre son logement\,; le système retrouve sa zone de risque et calcule un devis.
+  \item Le service des contrats rédige une proposition à partir du logement et du devis. Le propriétaire peut la négocier en changeant de franchise, puis l'accepte ou la refuse. S'il accepte, la police devient active et il est assuré.
+  \item Lorsqu'une zone passe en alerte, les polices concernées sont signalées et, en cas d'alerte rouge, un pré-sinistre est ouvert pour chacune.
+  \item Le sinistre suit son cours~: confirmation par l'assuré, expertise, décision de l'assureur et paiement simulé.
+  \item Chaque sinistre payé ou écarté sert à qualifier l'alerte et à ajuster le score de la zone, donc les prochains devis.
+\end{enumerate}
+
+% ================================================================ 3
+\section{Découpage en microservices}
+
+\subsection{Pourquoi une architecture microservices}
+\begin{itemize}
+  \item Le moteur de risque est écrit en Python alors que le reste est en Spring Boot, ce qui n'est pas possible dans un monolithe.
+  \item Lors d'une alerte, seuls les services des polices et des sinistres reçoivent un pic de charge~; on peut les répliquer sans toucher au reste.
+  \item Si le moteur de risque tombe, les devis continuent avec le dernier score connu.
+  \item Chaque membre de l'équipe est responsable d'un service et d'un contexte métier, ce qui limite les conflits.
+\end{itemize}
+
+\subsection{Principe du découpage}
+Nous avons découpé par métier de l'assureur et non par table~: chaque service répond à une seule question.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l Y Y@{}}
+\toprule
+Service & Métier & Question traitée & Hors de son périmètre \\
+\midrule
+MS1 property-service & Clients et biens & Qui est le client, que veut-il assurer\,? & Prix, contrat \\
+MS2 policy-service & Gestion des contrats & Que propose-t-on, que couvre le contrat\,? & Calcul du prix, sinistres \\
+MS3 pricing-service & Tarification & Combien ça coûte\,? & Décision du client, évaluation du risque \\
+MS4 claims-service & Sinistres & Que s'est-il passé, et combien rembourser\,? & Définition des garanties \\
+MS5 risk-engine-service & Analyse du risque & Quel est le risque de la zone, faut-il alerter\,? & Prix et indemnités \\
+\bottomrule
+\end{tabularx}
+\caption{Découpage par métier}
+\end{table}
+
+Le contrat n'existe qu'à un seul endroit, MS2~: il le rédige en lisant le logement chez MS1 et le prix chez MS3, puis annonce la signature par l'événement \code{policy.issued}.
+
+\subsection{Les services}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l l l Y@{}}
+\toprule
+Service & Responsable & Technologie & Port & Rôle \\
+\midrule
+MS1 & T. Y. Snoussi & Spring Boot, H2 & 8081 & Propriétaires et logements\,; demande la zone et le devis \\
+MS2 & F. Mejri & Spring Boot, H2 & 8082 & Proposition, négociation et cycle de vie du contrat\,; signalement des alertes \\
+MS3 & M. Amdouni & Spring Boot, H2 & 8083 & Coefficients, calcul de la prime et devis \\
+MS4 & M. Baccari & Spring Boot, MySQL & 8084 & Sinistres, expertises et paiement \\
+MS5 & Équipe & FastAPI, PostgreSQL & 8085 & Zones, météo, score de risque et alertes \\
+\bottomrule
+\end{tabularx}
+\caption{Les cinq microservices}
+\end{table}
+
+MS5 est commun à l'équipe~: chacun y développe un module (zones, ingestion météo, modèle et score, alertes).
+
+% ================================================================ 4
+\section{Données gérées par chaque service}
+
+\subsection{Une base par service}
+Chaque service est le seul propriétaire de ses données et aucune base n'est partagée. Un service ne lit jamais la base d'un autre~: il passe par son API ou garde une copie locale (c'est le cas du cache des scores de zone dans MS3, et du plafond et de la franchise recopiés dans le sinistre). Entre services, on ne conserve que des identifiants (\code{proprieteId}, \code{quoteId}, \code{policyId}, \code{zoneId}), sans clé étrangère.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l Y l Y@{}}
+\toprule
+Service & Entités & Base & Justification \\
+\midrule
+MS1 & \code{Proprietaire}, \code{Propriete} & H2 & Données simples et peu volumineuses, base embarquée \\
+MS2 & \code{Policy}, \code{PolicyAlertFlag} & H2 & Modèle simple, contraintes d'unicité gérées par la base \\
+MS3 & \code{Quote}, \code{ZoneRiskCache} & H2 & Peu de données, surtout des devis et une copie des scores \\
+MS4 & \code{Claim}, \code{Expertise} & MySQL & Montants financiers à conserver durablement, transactions ACID \\
+MS5 & \code{Zone}, \code{WeatherReading}, \code{HazardAlert}, \code{ProcessedEvent} & PostgreSQL & Séries de pluie, agrégations par zone, bon support Python \\
+\bottomrule
+\end{tabularx}
+\caption{Entités et bases par service (10 entités au total)}
+\end{table}
+
+Le diagramme suivant regroupe les entités par domaine. Les traits pleins sont des associations à l'intérieur d'un service\,; les pointillés sont des références par identifiant vers un autre service.
+
+\begin{landscape}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.75\textheight,keepaspectratio]{fig/03_domaines.pdf}
+\caption{Diagramme de classes général par domaine}
+\end{figure}
+\end{landscape}
+
+\begin{landscape}
+\subsection{MS1 -- property-service}
+\begin{itemize}
+  \item Deux entités~: \code{Proprietaire} (identité minimale, le reste est dans Keycloak) et \code{Propriete} (logement uniquement en V1).
+  \item À l'ajout d'une propriété, MS1 obtient la zone (S1) puis le devis (S2)~; la propriété passe de \code{ENREGISTREE} à \code{TARIFEE}, puis à \code{ASSUREE} à la réception de \code{policy.issued}.
+  \item La valeur d'un logement doit être comprise entre 20\,000 et 2\,000\,000 TND.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{fig/04_classes_ms1_property.pdf}
+\caption{Diagramme de classes de MS1}\label{fig:ms1}
+\end{figure}
+\end{landscape}
+
+\begin{landscape}
+\subsection{MS2 -- policy-service}
+\begin{itemize}
+  \item \code{Policy} contient directement le plafond, la franchise et l'aléa (un seul aléa en V1, donc pas de table de garanties). \code{quoteId} est unique~: un devis ne produit qu'une police.
+  \item Cycle de vie~: \code{PROPOSED} $\rightarrow$ \code{ACTIVE} (ou \code{REFUSED}) $\rightarrow$ \code{EXPIRED} ou \code{CANCELLED}. Une proposition sans réponse sous 30 jours passe à \code{REFUSED}.
+  \item Une alerte ne change pas le statut de la police~: on lui ajoute un \code{PolicyAlertFlag}, unique par couple (alerte, police) et actif tant que la date courante est avant \code{validTo}.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{fig/05_classes_ms2_policy.pdf}
+\caption{Diagramme de classes de MS2}\label{fig:ms2}
+\end{figure}
+\end{landscape}
+
+\begin{landscape}
+\subsection{MS3 -- pricing-service}
+La prime pure est calculée ainsi~:
+\[
+\text{Prime pure} = V \times t \times C_{\text{zone}} \times C_{\text{type}} \times C_{\text{étage}} \times C_{\text{âge}} \times C_{\text{franchise}},
+\qquad C_{\text{zone}} = 0{,}8 + 1{,}7 \times \frac{\text{score}}{100}
+\]
+où $V$ est la valeur assurée et $t$ le taux de base. On applique ensuite les frais, la marge et la taxe pour obtenir la prime annuelle. Il n'y a qu'un produit en V1~: le taux de base, les frais, la marge, la taxe, les bornes de franchise et les coefficients (type, étage, âge, franchise) sont de simples paramètres de \code{application.yml}, lus par \code{PricingProperties}. La base ne contient donc que les devis et le cache des scores.
+
+Exemple~: maison de 300\,000 TND au rez-de-chaussée, construite en 2005, zone de score 80, taux de 1\,\textperthousand, franchise standard~: $300 \times 2{,}16 \times 1 \times 1{,}2 \times 1 \times 1 = 777{,}60$ TND de prime pure. Un devis est valable 30 jours, puis passe à \code{ACCEPTED} (police signée) ou \code{EXPIRED}. Le devis est associé au cache par une relation \code{@ManyToOne} unidirectionnelle (0..* vers 1)~: les deux entités sont dans la même base, la table \code{quote} porte donc une clé étrangère \code{zone\_id}. Le score utilisé est malgré tout copié dans \code{zoneScore}, pour que le prix d'un devis ne change pas quand le score de la zone évolue. Une zone encore utilisée par un devis ne peut pas être supprimée (409).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.52\textheight,keepaspectratio]{fig/06_classes_ms3_pricing.pdf}
+\caption{Diagramme de classes de MS3}\label{fig:ms3}
+\end{figure}
+\end{landscape}
+
+\begin{landscape}
+\subsection{MS4 -- claims-service}
+\begin{itemize}
+  \item Deux entités~: \code{Claim}, qui porte désormais le montant payé, la date de paiement, l'origine du sinistre et une copie du plafond et de la franchise\,; \code{Expertise}, remplie par l'expert, avec la cause du dommage (inondation ou autre).
+  \item Indemnité $= \min\big(\max(\text{dommage évalué} - \text{franchise},\, 0),\ \text{plafond}\big)$. Le paiement est simulé~: c'est un passage de \code{ACCEPTED} à \code{PAID}.
+  \item Un seul pré-sinistre par couple (alerte, police). Si MS2 ne répond pas, le sinistre passe en \code{PENDING\_CHECK}~; une tâche planifiée revérifie la garantie toutes les 5 minutes.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{fig/07_classes_ms4_claims.pdf}
+\caption{Diagramme de classes de MS4}\label{fig:ms4}
+\end{figure}
+\end{landscape}
+
+\begin{landscape}
+\subsection{MS5 -- risk-engine-service}
+MS5 manipule deux notions différentes~: le \emph{score de zone} (0 à 100), qui sert à la tarification, et la \emph{probabilité d'inondation}, recalculée à partir de la pluie prévue, qui sert aux alertes. Une alerte n'est émise que si la zone reste au moins ORANGE sur deux évaluations consécutives (le niveau précédent est gardé dans \code{Zone.last\_level}). Après chaque \code{claim.settled}, le score est recalculé~:
+\[
+\text{score} = \min\big(100,\ s_0 + \min(20,\ 5 \times N)\big)
+\]
+où $s_0$ est le score statique (altitude, distance au cours d'eau, inondations passées) et $N$ le nombre d'alertes confirmées sur douze mois. L'intervalle d'évaluation vaut une heure, une minute en mode démonstration.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{fig/08_classes_ms5_riskengine.pdf}
+\caption{Modèle de données de MS5}\label{fig:ms5}
+\end{figure}
+\end{landscape}
+
+% ================================================================ 5
+\section{Interactions entre les services}
+
+Les services communiquent de deux façons~: en synchrone (OpenFeign et Eureka) lorsque l'appelant a besoin de la réponse pour continuer, et en asynchrone (RabbitMQ) pour annoncer qu'un fait s'est produit.
+
+\subsection{Points d'accès REST}
+Les routes \code{/api/**} sont exposées par l'API Gateway. Les routes \code{/internal/**} ne servent qu'aux appels entre services et ne sont jamais exposées.
+
+\begin{small}
+\begin{longtable}{@{}l l l@{}}
+\toprule
+Méthode & Route & Codes de retour \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textit{MS1 -- property-service}} \\
+POST & \code{/api/proprietes} & 201, 400 \\
+GET & \code{/api/proprietes/me} & 200 \\
+GET & \code{/internal/proprietes/\{id\}} & 200, 404 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{MS2 -- policy-service}} \\
+POST & \code{/api/policies/proposals} & 201, 400, 404, 409 \\
+PATCH & \code{/api/policies/\{id\}} (franchise, accepter, refuser, résilier) & 200, 400, 403, 404, 409 \\
+GET & \code{/api/policies/me} & 200 \\
+GET & \code{/internal/policies/\{id\}/coverage} & 200, 404 \\
+GET & \code{/internal/policies?zoneId=\&status=ACTIVE} & 200 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{MS3 -- pricing-service}} \\
+GET & \code{/api/quotes} (filtre \code{?proprieteId=}) & 200 \\
+GET & \code{/api/quotes/\{id\}} & 200, 404 \\
+POST & \code{/api/quotes} & 201, 400, 404 \\
+PUT & \code{/api/quotes/\{id\}} & 200, 400, 404, 409 \\
+DELETE & \code{/api/quotes/\{id\}} & 204, 404, 409 \\
+GET & \code{/api/zone-scores}, \code{/api/zone-scores/\{zoneId\}} & 200, 404 \\
+POST & \code{/api/zone-scores} & 201, 400, 409 \\
+PUT & \code{/api/zone-scores/\{zoneId\}} & 200, 400, 404 \\
+DELETE & \code{/api/zone-scores/\{zoneId\}} & 204, 404, 409 \\
+POST & \code{/internal/quotes} & 201, 400, 503 \\
+GET & \code{/internal/quotes/\{id\}} & 200, 404 \\
+POST & \code{/internal/quotes/\{id\}/reprice} & 200, 404, 409 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{MS4 -- claims-service}} \\
+POST & \code{/api/claims} & 201, 400, 409 \\
+PATCH & \code{/api/claims/\{id\}} (confirmer, écarter, payer) & 200, 403, 404, 409 \\
+POST & \code{/api/claims/\{id\}/expertise} & 201, 400, 403, 409 \\
+POST & \code{/api/claims/\{id\}/decision} & 201, 400, 409 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{MS5 -- risk-engine-service}} \\
+GET & \code{/api/zones/\{id\}/risk} & 200, 404 \\
+POST & \code{/api/weather-simulations} & 201, 400, 404 \\
+GET & \code{/internal/zones?lat=\&lon=} & 200, 400 \\
+GET & \code{/internal/zones/\{id\}/risk} & 200, 404 \\
+\bottomrule
+\caption{Principales routes REST}
+\end{longtable}
+\end{small}
+
+Les erreurs sont renvoyées au format Problem Details (RFC 9457). Les codes 401 (jeton absent ou expiré) et 403 (droits insuffisants) s'appliquent à toutes les routes protégées.
+
+\subsection{Appels synchrones}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\linewidth,height=0.4\textheight,keepaspectratio]{fig/s_sync.pdf}
+\caption{Appels synchrones (la flèche part de l'appelant)}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l l Y@{}}
+\toprule
+& Appel & Route & En cas de panne \\
+\midrule
+S1 & MS1 $\rightarrow$ MS5 & \code{GET /internal/zones?lat=\&lon=} & Le propriétaire choisit la zone dans une liste \\
+S2 & MS1 $\rightarrow$ MS3 & \code{POST /internal/quotes} & Propriété enregistrée sans devis, redemandé plus tard \\
+S3 & MS3 $\rightarrow$ MS5 & \code{GET /internal/zones/\{id\}/risk} & Dernier score connu (\code{ZoneRiskCache}) \\
+S4 & MS2 $\rightarrow$ MS1 & \code{GET /internal/proprietes/\{id\}} & 503 renvoyé au client, proposition à refaire \\
+S5 & MS2 $\rightarrow$ MS3 & \code{GET /internal/quotes/\{id\}}, \code{reprice} & 503 renvoyé au client, proposition à refaire \\
+S6 & MS4 $\rightarrow$ MS2 & \code{GET /internal/policies/\{id\}/coverage} & Sinistre en \code{PENDING\_CHECK}, revérifié toutes les 5 min \\
+S7 & MS4 $\rightarrow$ MS2 & \code{GET /internal/policies?zoneId=\&status=ACTIVE} & Message rejoué 3 fois puis mis en file d'erreurs \\
+\bottomrule
+\end{tabularx}
+\caption{Les sept appels synchrones}
+\end{table}
+
+Chaque client Feign a un délai maximal et un disjoncteur Resilience4j. Les appels ne forment aucun cycle~: MS4 $\rightarrow$ MS2 $\rightarrow$ MS1 $\rightarrow$ MS3 $\rightarrow$ MS5, plus MS2 $\rightarrow$ MS3 et MS1 $\rightarrow$ MS5.
+
+\subsection{Événements asynchrones}
+Tous les événements passent par un seul exchange RabbitMQ de type \emph{topic}, \code{georisk.events}. Chaque consommateur a sa propre file, avec une file d'erreurs. Le message n'est acquitté qu'après traitement, et un message reçu deux fois ne produit qu'un seul effet.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l l Y@{}}
+\toprule
+Événement & Producteur & Consommateurs & Effet \\
+\midrule
+\code{policy.issued} & MS2 & MS1, MS3 & Propriété \code{ASSUREE}\,; devis \code{ACCEPTED} \\
+\code{risk.zone.updated} & MS5 & MS3 & Met à jour le cache des scores \\
+\code{hazard.alert.issued} & MS5 & MS2, MS4 & Polices signalées\,; pré-sinistres si ROUGE \\
+\code{claim.preclaim.dismissed} & MS4 & MS5 & Alerte marquée fausse alerte \\
+\code{claim.settled} & MS4 & MS5 & Alerte confirmée, recalcul du score de la zone \\
+\bottomrule
+\end{tabularx}
+\caption{Les cinq événements}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\linewidth,height=0.35\textheight,keepaspectratio]{fig/s_async.pdf}
+\caption{Producteurs, exchange et consommateurs}
+\end{figure}
+
+\subsection{Scénarios}
+\paragraph{Souscription.} Le propriétaire se connecte, enregistre son logement~: MS1 obtient la zone (S1) puis le devis (S2), pour lequel MS3 lit le score chez MS5 (S3). Il demande ensuite un contrat~: MS2 lit la propriété (S4) et le prix (S5) et crée une proposition. S'il change de franchise, MS3 recalcule la prime. Quand il accepte, la police devient active et \code{policy.issued} met à jour MS1 et MS3.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{fig/09_sequence_souscription.pdf}
+\caption{Séquence de souscription}
+\end{figure}
+
+\paragraph{Alerte et sinistre.} MS5 publie \code{hazard.alert.issued}~: MS2 signale les polices de la zone et, si l'alerte est rouge, MS4 pré-ouvre un sinistre pour chacune (S7). Si le propriétaire confirme, le sinistre suit l'expertise, la décision et le paiement, puis \code{claim.settled} permet à MS5 de confirmer l'alerte et de recalculer le score, que MS3 reçoit par \code{risk.zone.updated}. S'il écarte, MS5 marque une fausse alerte.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{fig/10_sequence_alerte.pdf}
+\caption{Séquence d'une alerte inondation}
+\end{figure}
+
+Le sinistre suit le cycle de vie suivant. \code{PENDING\_CHECK} n'apparaît que si MS2 est indisponible au moment de la déclaration.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig/11_etats_sinistre.pdf}
+\caption{Cycle de vie d'un sinistre (8 statuts)}
+\end{figure}
+
+
+% ================================================================ 6
+\begin{landscape}
+\section{Architecture globale}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{fig/02_architecture_globale.pdf}
+\caption{Architecture globale}
+\end{figure}
+\end{landscape}
+
+Le client passe toujours par l'API Gateway, qui vérifie le jeton JWT et redirige la requête vers le bon service grâce à Eureka. Les autres composants d'infrastructure sont les suivants~:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l l Y@{}}
+\toprule
+Composant & Technologie & Port & Rôle \\
+\midrule
+API Gateway & Spring Cloud Gateway & 8080 & Point d'entrée unique, routage, vérification du JWT \\
+Eureka & Spring Cloud Netflix & 8761 & Découverte des services \\
+Config Server & Spring Cloud Config & 8888 & Configuration centralisée \\
+Keycloak & Keycloak & 8180 & Comptes, rôles et jetons \\
+RabbitMQ & RabbitMQ & 5672 & Transport des événements \\
+Frontend & Angular, Leaflet & 4200 & Interface et carte des zones \\
+\bottomrule
+\end{tabularx}
+\caption{Composants d'infrastructure}
+\end{table}
+
+L'ensemble est lancé avec Docker Compose, dans l'ordre~: Config Server, Eureka, puis Keycloak, RabbitMQ et les bases, puis les microservices, et enfin la Gateway et le frontend.
+
+% ================================================================ 7
+\section{Autres éléments de conception}
+
+\subsection{Allègement après la validation 1}
+À la suite du retour de la validation 1, nous avons retiré ce qui n'apportait rien à la démonstration, sans changer le découpage ni la répartition des tâches.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l l Y@{}}
+\toprule
+& Avant & Après & Principales décisions \\
+\midrule
+Entités & 26 & 10 & Un seul type de bien (héritage supprimé)\,; garanties, paiement et prédictions fusionnés dans l'entité principale\,; produit et coefficients de tarification en configuration \\
+Événements & 11 & 5 & Plus d'événements \code{bien.*}, \code{contrat.*}, \code{claim.opened} ni \code{hazard.alert.expired} \\
+Appels synchrones & 6 & 7 & Le contrat est rédigé par MS2 à partir de MS1 et MS3 (S4, S5) \\
+Contrat & MS1 et MS2 & MS2 & Une seule notion de contrat, de la proposition à la police active \\
+Sinistre & 9 statuts & 8 statuts & \code{CLOSED} supprimé, paiement réduit à un changement de statut \\
+\bottomrule
+\end{tabularx}
+\caption{Ce qui a changé depuis la validation 1}
+\end{table}
+
+\subsection{Sécurité}
+La sécurité repose sur Keycloak (realm \code{georisk}, cinq rôles). Le frontend obtient un jeton JWT, envoyé à chaque requête\,; aucune session n'est gardée côté serveur. La Gateway vérifie le jeton, puis chaque service le vérifie à nouveau. Un propriétaire ne peut accéder qu'à ses propres propriétés, polices et sinistres (sinon 403). Pour les appels entre services, chaque service utilise un compte technique avec le rôle \code{SERVICE}.
+
+\subsection{Technologies}
+\begin{itemize}
+  \item Services métier~: Java 17, Spring Boot 3, Spring Data JPA.
+  \item Infrastructure~: Spring Cloud Gateway, Eureka, Config Server, OpenFeign, Resilience4j, RabbitMQ, Keycloak.
+  \item MS5~: Python, FastAPI, SQLAlchemy, PostgreSQL.
+  \item Frontend~: Angular avec Leaflet pour la carte.
+  \item Déploiement~: Docker Compose. Suivi~: GitHub et GitHub Projects.
+\end{itemize}
+
+\subsection{Organisation de l'équipe}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l Y Y@{}}
+\toprule
+Étudiant & Service & Partie d'infrastructure & Module MS5 \\
+\midrule
+Taha Yassine Snoussi & MS1 & API Gateway, Eureka, Docker Compose & zones (S1, S3) \\
+Fathi Mejri & MS2 & Config Server, OpenFeign, Resilience4j & ingestion météo, simulation de pluie \\
+Mariem Amdouni & MS3 & RabbitMQ & probabilité et recalcul du score \\
+Molka Baccari & MS4 & Keycloak & alertes et retour d'expérience \\
+\bottomrule
+\end{tabularx}
+\caption{Répartition des tâches}
+\end{table}
+Le dépôt contient les dossiers \code{Backend} (un projet par service), \code{Frontend} et \code{Documentation}. Chacun travaille sur la branche de son service et fusionne dans \code{master} par pull request.
+
+\subsection{Planning}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l Y@{}}
+\toprule
+Séances & Travail prévu \\
+\midrule
+S4 & Validation 1~: conception et contrats d'API \\
+S5 -- S6 & Gateway, Eureka, Config Server, appels OpenFeign, version simplifiée de MS5 \\
+S7 -- S8 & RabbitMQ, Keycloak, alertes de MS5 \\
+S9 -- S10 & Docker Compose, frontend, tests de bout en bout, puis validation 2 \\
+\bottomrule
+\end{tabularx}
+\caption{Planning prévisionnel}
+\end{table}
+
+\subsection{Risques identifiés}
+\begin{itemize}
+  \item MS5 en Python non accepté~: nous le referions en Spring Boot avec le même contrat d'API, sans impact sur les autres services.
+  \item Retard d'un service~: les contrats d'API sont figés, et une version simplifiée de MS5 avec des scores fixes est disponible dès la séance 5.
+  \item Météo calme le jour de la démonstration~: une route permet de simuler un épisode de pluie, et l'intervalle d'évaluation passe à une minute.
+\end{itemize}
+
+\end{document}

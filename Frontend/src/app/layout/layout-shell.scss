@@ -1,0 +1,28 @@
+// Shared by PublicLayout and AppLayout.
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+main {
+  flex: 1;
+  outline: none;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--gr-space-4);
+  top: -60px;
+  z-index: 100;
+  padding: var(--gr-space-2) var(--gr-space-4);
+  border-radius: var(--gr-radius-sm);
+  background: var(--gr-navy);
+  color: #fff;
+  font-weight: 700;
+  transition: top 0.15s ease;
+
+  &:focus {
+    top: var(--gr-space-2);
+  }
+}

@@ -1,6 +1,7 @@
 package georisk.propertyservice.domain.entities;
 
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import georisk.propertyservice.domain.enums.StatutPropriete;
 import georisk.propertyservice.domain.enums.TypeLogement;
 import jakarta.persistence.*;
@@ -42,7 +43,9 @@ public class Propriete {
     @Enumerated(EnumType.STRING)
     StatutPropriete statut;
 
+    // La photo (base64) n'est pas renvoyée avec chaque logement : elle alourdirait toutes les listes.
     @ManyToOne
+    @JsonIgnoreProperties({"photo"})
     Proprietaire proprietaire;
 
 }

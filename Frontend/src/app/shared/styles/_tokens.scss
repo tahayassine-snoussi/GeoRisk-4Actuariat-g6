@@ -1,0 +1,66 @@
+// =============================================================================
+// GeoRisk Habitat — design tokens
+// Palette taken from the project presentation (navy + warm orange + teal on cream).
+// Every component uses these CSS variables: never hard-code a colour elsewhere.
+// =============================================================================
+
+:root {
+  // Brand
+  --gr-navy: #1e3a5f;
+  --gr-navy-800: #172f4e;
+  --gr-navy-900: #0f2440;
+  --gr-navy-100: #e3eaf3;
+  --gr-orange: #d9774b; // decorative (bars, icons, highlights)
+  --gr-orange-strong: #b85a30; // text / buttons on white (AA contrast)
+  --gr-orange-100: #fbe9df;
+  --gr-teal: #2bb3b1; // decorative
+  --gr-teal-strong: #1d7e7c; // text on white (AA contrast)
+  --gr-teal-100: #dcf3f2;
+  --gr-sand: #e9dcc8;
+
+  // Neutrals
+  --gr-cream: #f5f0ea; // page background
+  --gr-cream-deep: #ede5da;
+  --gr-surface: #ffffff;
+  --gr-ink: #182a3d;
+  --gr-ink-muted: #5b6878;
+  --gr-line: #e4dcd1;
+
+  // Feedback
+  --gr-success: #2e7d5b;
+  --gr-success-100: #e1f2ea;
+  --gr-warning: #a86b12;
+  --gr-warning-100: #fbefd8;
+  --gr-danger: #b3261e;
+  --gr-danger-100: #fbe3e1;
+
+  // Typography
+  --gr-font-sans: 'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --gr-font-display: 'Noto Serif Display', Georgia, 'Times New Roman', serif;
+
+  // Shape
+  --gr-radius-sm: 8px;
+  --gr-radius-md: 14px;
+  --gr-radius-lg: 22px;
+  --gr-radius-pill: 999px;
+
+  // Elevation (subtle, navy-tinted)
+  --gr-shadow-sm: 0 1px 2px rgb(15 36 64 / 6%), 0 1px 3px rgb(15 36 64 / 8%);
+  --gr-shadow-md: 0 10px 24px -12px rgb(15 36 64 / 22%), 0 2px 6px rgb(15 36 64 / 6%);
+  --gr-shadow-lg: 0 24px 48px -20px rgb(15 36 64 / 35%);
+
+  // Spacing scale (4px base)
+  --gr-space-1: 4px;
+  --gr-space-2: 8px;
+  --gr-space-3: 12px;
+  --gr-space-4: 16px;
+  --gr-space-5: 24px;
+  --gr-space-6: 32px;
+  --gr-space-7: 48px;
+  --gr-space-8: 72px;
+
+  // Layout
+  --gr-container: 1180px;
+  --gr-header-h: 68px;
+  --gr-focus-ring: 0 0 0 3px rgb(43 179 177 / 45%);
+}

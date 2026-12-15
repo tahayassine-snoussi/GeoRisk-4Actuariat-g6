@@ -1,0 +1,84 @@
+@use 'mixins' as gr;
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgb(245 240 234 / 88%);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--gr-line);
+}
+
+.inner {
+  height: var(--gr-header-h);
+  display: flex;
+  align-items: center;
+  gap: var(--gr-space-5);
+}
+
+.brand {
+  text-decoration: none;
+  margin-right: auto;
+}
+
+.links,
+.cta {
+  display: none;
+}
+
+.links {
+  gap: var(--gr-space-5);
+
+  a {
+    color: var(--gr-ink);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: var(--gr-space-1) 0;
+    border-bottom: 2px solid transparent;
+    transition:
+      border-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      color: var(--gr-navy);
+      border-bottom-color: var(--gr-orange);
+    }
+  }
+}
+
+.cta {
+  gap: var(--gr-space-2);
+}
+
+.mobile {
+  @include gr.container;
+  display: grid;
+  gap: var(--gr-space-1);
+  padding-bottom: var(--gr-space-4);
+
+  > a {
+    padding: var(--gr-space-3) 0;
+    color: var(--gr-ink);
+    font-weight: 600;
+    text-decoration: none;
+    border-bottom: 1px solid var(--gr-line);
+  }
+}
+
+.mobile__cta {
+  display: grid;
+  gap: var(--gr-space-2);
+  margin-top: var(--gr-space-3);
+}
+
+@include gr.from(md) {
+  .links,
+  .cta {
+    display: flex;
+  }
+  .burger,
+  .mobile {
+    display: none;
+  }
+}

@@ -1,10 +1,14 @@
 package georisk.propertyservice.web.controller;
 
 import georisk.propertyservice.domain.entities.Proprietaire;
+import georisk.propertyservice.service.interfaces.AccountService;
 import georisk.propertyservice.service.interfaces.IProprietaireService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -14,22 +18,30 @@ import java.util.List;
 public class ProprietaireController {
 
     private final IProprietaireService service;
+    private final AccountService accounts;
 
+    /** Admin uniquement (voir SecurityConfig). */
     @GetMapping
     public List<Proprietaire> getAll() {
         return service.getAll();
     }
 
     @GetMapping("/{id}")
-    public Proprietaire getById(@PathVariable Long id) {
+    public Proprietaire getById(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        checkSelf(id, jwt);
         return service.getById(id);
     }
 
     @GetMapping("/keycloak/{keycloakUserId}")
-    public Proprietaire getByKeycloakUserId(@PathVariable String keycloakUserId) {
+    public Proprietaire getByKeycloakUserId(@PathVariable String keycloakUserId,
+                                            @AuthenticationPrincipal Jwt jwt) {
+        if (!jwt.getSubject().equals(keycloakUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
+        }
         return service.getByKeycloakUserId(keycloakUserId);
     }
 
+    /** Admin uniquement (voir SecurityConfig). Les utilisateurs passent par /register. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Proprietaire create(@RequestBody Proprietaire proprietaire) {
@@ -37,13 +49,23 @@ public class ProprietaireController {
     }
 
     @PutMapping("/{id}")
-    public Proprietaire update(@PathVariable Long id, @RequestBody Proprietaire proprietaire) {
+    public Proprietaire update(@PathVariable Long id, @RequestBody Proprietaire proprietaire,
+                               @AuthenticationPrincipal Jwt jwt) {
+        checkSelf(id, jwt);
         return service.update(id, proprietaire);
     }
 
+    /** Admin uniquement (voir SecurityConfig). */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         service.delete(id);
+    }
+
+    private void checkSelf(Long id, Jwt jwt) {
+        Proprietaire me = accounts.currentOwner(jwt);
+        if (!me.getIdProprietaire().equals(id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
+        }
     }
 }

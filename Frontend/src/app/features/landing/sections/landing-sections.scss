@@ -1,0 +1,14 @@
+// Common spacing of every landing section (imported by each section component).
+.section {
+  padding-block: var(--gr-space-8);
+}
+
+.section--alt {
+  background: var(--gr-surface);
+  border-block: 1px solid var(--gr-line);
+}
+
+.section--navy {
+  background: var(--gr-navy);
+  color: rgb(255 255 255 / 85%);
+}

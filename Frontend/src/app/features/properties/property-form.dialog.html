@@ -1,0 +1,168 @@
+<h2 mat-dialog-title class="title">
+  <span class="title__icon"><mat-icon>{{ editing ? 'edit_square' : 'add_home' }}</mat-icon></span>
+  <span>
+    {{ editing ? 'Modifier le logement' : 'Ajouter un logement' }}
+    <small>{{
+      editing
+        ? 'Mettez à jour les informations de ce bien.'
+        : 'Décrivez votre bien et placez-le sur la carte : nous trouvons sa zone de risque.'
+    }}</small>
+  </span>
+</h2>
+
+<mat-dialog-content class="content">
+  <form id="property-form" class="layout" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    @if (error(); as message) {
+      <div class="alert" role="alert">
+        <mat-icon>error</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+
+    <!-- ===== Left: the property ===== -->
+    <div class="col">
+      <fieldset class="types">
+        <legend>Type de logement</legend>
+        <div class="types__grid">
+          @for (t of typeOptions; track t.value) {
+            <label class="type">
+              <input type="radio" formControlName="type" [value]="t.value" />
+              <span class="type__card">
+                <mat-icon>{{ t.icon }}</mat-icon>
+                {{ t.label }}
+              </span>
+            </label>
+          }
+        </div>
+      </fieldset>
+
+      <mat-form-field>
+        <mat-label>Adresse</mat-label>
+        <input matInput formControlName="adresse" autocomplete="street-address" placeholder="12 rue des Jasmins" />
+        <mat-error>{{ fieldError(form.controls.adresse) }}</mat-error>
+      </mat-form-field>
+
+      <div class="row">
+        <mat-form-field>
+          <mat-label>Ville</mat-label>
+          <input matInput formControlName="ville" autocomplete="address-level2" placeholder="Ariana" />
+          <mat-error>{{ fieldError(form.controls.ville) }}</mat-error>
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Surface</mat-label>
+          <input matInput type="number" inputmode="decimal" formControlName="surfaceM2" min="9" step="any" />
+          <span matTextSuffix>&nbsp;m²</span>
+          <mat-error>{{ fieldError(form.controls.surfaceM2) }}</mat-error>
+        </mat-form-field>
+      </div>
+
+      <div class="row">
+        @if (type() === 'APPARTEMENT') {
+          <mat-form-field>
+            <mat-label>Étage</mat-label>
+            <input matInput type="number" inputmode="numeric" formControlName="etage" min="0" step="1" />
+            <mat-hint>0 = rez-de-chaussée</mat-hint>
+            <mat-error>{{ fieldError(form.controls.etage) }}</mat-error>
+          </mat-form-field>
+        }
+
+        <mat-form-field>
+          <mat-label>Année de construction</mat-label>
+          <input
+            matInput
+            type="number"
+            inputmode="numeric"
+            formControlName="anneeConstruction"
+            min="1800"
+            [max]="currentYear"
+            step="1"
+          />
+          <mat-error>{{ fieldError(form.controls.anneeConstruction) }}</mat-error>
+        </mat-form-field>
+      </div>
+
+      <mat-form-field>
+        <mat-label>Valeur déclarée</mat-label>
+        <input matInput type="number" inputmode="numeric" formControlName="valeur" step="1000" />
+        <span matTextSuffix>&nbsp;TND</span>
+        <mat-hint>Entre {{ valeurMin.toLocaleString('fr-FR') }} et {{ valeurMax.toLocaleString('fr-FR') }}</mat-hint>
+        <mat-error>{{ fieldError(form.controls.valeur) }}</mat-error>
+      </mat-form-field>
+    </div>
+
+    <!-- ===== Right: where is it? ===== -->
+    <div class="col col--map">
+      <div class="map-head">
+        <h3><mat-icon>pin_drop</mat-icon> Localisation</h3>
+        <span class="map-head__hint">Cliquez sur la carte ou glissez le repère</span>
+      </div>
+
+      <app-location-picker
+        height="330px"
+        [lat]="latitude()"
+        [lon]="longitude()"
+        (picked)="onPick($event)"
+      />
+
+      @if (match(); as m) {
+        @if (m.covered) {
+          <div class="zone zone--ok" aria-live="polite">
+            <mat-icon>verified</mat-icon>
+            <div>
+              <strong>Zone {{ m.zone.id }} · {{ m.zone.name }}</strong>
+              <span>Zone couverte · à {{ m.distanceKm | number: '1.0-0' }} km du centre · altitude {{ m.zone.altitudeM }} m</span>
+            </div>
+          </div>
+        } @else {
+          <div class="zone zone--warn" aria-live="polite">
+            <mat-icon>warning</mat-icon>
+            <div>
+              <strong>Hors des zones couvertes</strong>
+              <span>
+                Zone la plus proche : {{ m.zone.id }} · {{ m.zone.name }} ({{ m.distanceKm | number: '1.0-0' }} km).
+                Vous pouvez enregistrer le logement, mais il ne pourra pas être tarifé pour l'instant.
+              </span>
+            </div>
+          </div>
+        }
+      } @else {
+        <div class="zone" [class.zone--error]="submitted()" aria-live="polite">
+          <mat-icon>touch_app</mat-icon>
+          <div>
+            <strong>{{ submitted() ? 'Placez votre logement sur la carte' : 'Aucun emplacement choisi' }}</strong>
+            <span>Les zones couvertes sont les points turquoise. Choisissez un point à proximité.</span>
+          </div>
+        </div>
+      }
+
+      <details class="gps">
+        <summary><mat-icon>my_location</mat-icon> Coordonnées GPS (avancé)</summary>
+        <div class="row">
+          <mat-form-field>
+            <mat-label>Latitude</mat-label>
+            <input matInput type="number" inputmode="decimal" formControlName="latitude" step="any" placeholder="36.8665" />
+            <mat-error>{{ fieldError(form.controls.latitude) }}</mat-error>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Longitude</mat-label>
+            <input matInput type="number" inputmode="decimal" formControlName="longitude" step="any" placeholder="10.1647" />
+            <mat-error>{{ fieldError(form.controls.longitude) }}</mat-error>
+          </mat-form-field>
+        </div>
+      </details>
+    </div>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="actions">
+  <button mat-button type="button" mat-dialog-close [disabled]="saving()">Annuler</button>
+  <button mat-flat-button class="gr-btn-accent" type="submit" form="property-form" [disabled]="saving()">
+    @if (saving()) {
+      <mat-spinner diameter="18" />
+    } @else {
+      <mat-icon>{{ editing ? 'save' : 'add' }}</mat-icon>
+    }
+    {{ editing ? 'Enregistrer' : 'Ajouter le logement' }}
+  </button>
+</mat-dialog-actions>
