@@ -1,0 +1,130 @@
+// Pieces shared by the quote list and the quote detail pages.
+@use 'mixins' as gr;
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gr-space-1);
+  padding: 2px var(--gr-space-3) 2px var(--gr-space-2);
+  border-radius: var(--gr-radius-pill);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+
+  &--teal {
+    background: var(--gr-teal-100);
+    color: var(--gr-teal-strong);
+  }
+  &--green {
+    background: var(--gr-success-100);
+    color: var(--gr-success);
+  }
+  &--muted {
+    background: var(--gr-cream-deep);
+    color: var(--gr-ink-muted);
+  }
+}
+
+// Zone score gauge (0-100)
+.gauge {
+  display: grid;
+  gap: var(--gr-space-1);
+
+  &__head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: var(--gr-ink-muted);
+
+    strong {
+      color: var(--gr-ink);
+    }
+  }
+
+  &__track {
+    height: 8px;
+    border-radius: var(--gr-radius-pill);
+    background: var(--gr-cream-deep);
+    overflow: hidden;
+  }
+
+  &__fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--gr-success);
+  }
+
+  &--medium &__fill {
+    background: var(--gr-warning);
+  }
+  &--high &__fill {
+    background: var(--gr-danger);
+  }
+}
+
+// Loading / error / empty blocks
+.state {
+  @include gr.card;
+  display: grid;
+  justify-items: center;
+  gap: var(--gr-space-3);
+  padding: var(--gr-space-7) var(--gr-space-5);
+  text-align: center;
+
+  > mat-icon {
+    font-size: 40px;
+    width: 40px;
+    height: 40px;
+    color: var(--gr-orange);
+  }
+
+  h2 {
+    @include gr.display-title;
+    margin: 0;
+    font-size: 1.4rem;
+  }
+
+  p {
+    margin: 0;
+    max-width: 52ch;
+    color: var(--gr-ink-muted);
+  }
+
+  &--error > mat-icon {
+    color: var(--gr-danger);
+  }
+}
+
+.skeleton {
+  @include gr.card;
+  height: 220px;
+  background: linear-gradient(
+    90deg,
+    var(--gr-surface) 0%,
+    var(--gr-cream) 50%,
+    var(--gr-surface) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

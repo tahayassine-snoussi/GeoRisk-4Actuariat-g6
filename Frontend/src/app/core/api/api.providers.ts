@@ -5,7 +5,7 @@ import { MockAuthApi } from '../auth/mock-auth.api';
 import { MockNotificationApi, NotificationApi } from '../notifications/notification.api';
 import { ClaimsApi, MockClaimsApi } from './claims.api';
 import { MockPolicyApi, PolicyApi } from './policy.api';
-import { MockPricingApi, PricingApi } from './pricing.api';
+import { HttpPricingApi, MockPricingApi, PricingApi } from './pricing.api';
 import { HttpPropertyApi, MockPropertyApi, PropertyApi } from './property.api';
 import { MockRiskApi, RiskApi } from './risk.api';
 
@@ -30,7 +30,8 @@ export function provideApis(useMockBackend: boolean, useMockAuth: boolean): Envi
     { provide: AuthApi, useClass: useMockAuth ? MockAuthApi : KeycloakAuthApi },
     // Real login => real property-service (the data belongs to the Keycloak user). Mock login => mock data.
     { provide: PropertyApi, useClass: useMockAuth ? MockPropertyApi : HttpPropertyApi },
-    { provide: PricingApi, useClass: MockPricingApi },
+    // Same rule for MS3: quotes are linked to the real properties of the Keycloak user.
+    { provide: PricingApi, useClass: useMockAuth ? MockPricingApi : HttpPricingApi },
     { provide: PolicyApi, useClass: MockPolicyApi },
     { provide: ClaimsApi, useClass: MockClaimsApi },
     { provide: RiskApi, useClass: MockRiskApi },

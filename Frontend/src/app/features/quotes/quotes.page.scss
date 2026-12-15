@@ -1,0 +1,228 @@
+@use 'mixins' as gr;
+
+:host {
+  display: block;
+}
+
+// ===== Summary =====
+.stats {
+  list-style: none;
+  margin: 0 0 var(--gr-space-5);
+  padding: 0;
+  display: grid;
+  gap: var(--gr-space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @include gr.from(md) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.stat {
+  @include gr.card;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: var(--gr-space-3);
+  align-items: center;
+  padding: var(--gr-space-4);
+
+  &__icon {
+    grid-row: span 2;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--gr-radius-md);
+
+    &--navy {
+      background: var(--gr-navy-100);
+      color: var(--gr-navy);
+    }
+    &--teal {
+      background: var(--gr-teal-100);
+      color: var(--gr-teal-strong);
+    }
+    &--orange {
+      background: var(--gr-orange-100);
+      color: var(--gr-orange-strong);
+    }
+    &--green {
+      background: var(--gr-success-100);
+      color: var(--gr-success);
+    }
+  }
+
+  &__value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--gr-navy);
+
+    small {
+      margin-left: var(--gr-space-1);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--gr-ink-muted);
+    }
+  }
+
+  &__label {
+    font-size: 0.85rem;
+    color: var(--gr-ink-muted);
+  }
+}
+
+// ===== Filter chips =====
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gr-space-2);
+  margin-bottom: var(--gr-space-5);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gr-space-2);
+  padding: var(--gr-space-2) var(--gr-space-4);
+  border: 1px solid var(--gr-line);
+  border-radius: var(--gr-radius-pill);
+  background: var(--gr-surface);
+  color: var(--gr-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include gr.focus-ring;
+  }
+
+  &.active {
+    background: var(--gr-navy);
+    border-color: var(--gr-navy);
+    color: var(--gr-surface);
+  }
+
+  &__count {
+    min-width: 22px;
+    padding: 0 6px;
+    border-radius: var(--gr-radius-pill);
+    background: var(--gr-cream-deep);
+    color: var(--gr-ink);
+    font-size: 0.75rem;
+  }
+
+  &.active &__count {
+    background: rgb(255 255 255 / 20%);
+    color: var(--gr-surface);
+  }
+}
+
+// ===== Property sections =====
+.property {
+  margin-bottom: var(--gr-space-6);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: var(--gr-space-3);
+    margin-bottom: var(--gr-space-3);
+
+    > mat-icon {
+      color: var(--gr-orange);
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 1.1rem;
+      color: var(--gr-navy);
+    }
+
+    p {
+      margin: 0;
+      font-size: 0.9rem;
+    }
+  }
+
+  &__count {
+    margin-left: auto;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--gr-ink-muted);
+  }
+
+  &__empty {
+    @include gr.card;
+    margin: 0;
+    padding: var(--gr-space-4);
+    border-style: dashed;
+    box-shadow: none;
+  }
+}
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--gr-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+// ===== Quote card =====
+.card {
+  @include gr.card;
+  display: grid;
+  gap: var(--gr-space-3);
+  padding: var(--gr-space-5);
+
+  &__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  &__ref {
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  &__premium {
+    @include gr.display-title;
+    margin: 0;
+    font-size: 1.8rem;
+
+    small {
+      font-family: var(--gr-font-sans);
+      font-style: normal;
+      font-size: 0.9rem;
+      color: var(--gr-ink-muted);
+    }
+  }
+
+  &__facts {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--gr-space-3);
+
+    dt {
+      font-size: 0.8rem;
+      color: var(--gr-ink-muted);
+    }
+
+    dd {
+      margin: 0;
+      font-weight: 600;
+    }
+  }
+
+  &__validity {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+
+  &__link {
+    justify-self: start;
+  }
+}

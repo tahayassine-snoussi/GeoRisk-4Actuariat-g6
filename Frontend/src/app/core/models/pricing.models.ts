@@ -32,3 +32,17 @@ export interface Quote {
   /** ISO date (creation + 30 days). */
   validUntil: string;
 }
+
+/**
+ * Body of POST /api/quotes and PUT /api/quotes/{id} (record QuoteRequest on the backend).
+ * Not sent (decided by the server): id, status, validUntil, zoneScore.
+ * TODO(backend): purePremium / annualPremium should be computed by MS3, not sent by the client.
+ */
+export interface QuoteDraft {
+  proprieteId: number;
+  zoneId: string;
+  insuredValue: number;
+  deductible: number;
+  purePremium: number;
+  annualPremium: number;
+}

@@ -1,0 +1,167 @@
+<a class="back" routerLink="/espace/devis">
+  <mat-icon aria-hidden="true">arrow_back</mat-icon>
+  Mes devis
+</a>
+
+@if (loadingPage()) {
+  <div class="skeleton" aria-busy="true" aria-label="Chargement du devis"></div>
+} @else if (error(); as message) {
+  <section class="state state--error" role="alert">
+    <mat-icon aria-hidden="true">search_off</mat-icon>
+    <h2>Devis indisponible</h2>
+    <p>{{ message }}</p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="load()">
+      <mat-icon>refresh</mat-icon>
+      Réessayer
+    </button>
+  </section>
+} @else if (quote(); as q) {
+  @let f = figures()!;
+
+  <header class="head">
+    <div>
+      <p class="gr-eyebrow">Devis n° {{ q.id }}</p>
+      <h1 class="gr-display">{{ q.annualPremium | tnd }} <small>/ an</small></h1>
+      <p class="gr-muted head__sub">
+        @if (propriete(); as p) {
+          {{ p.adresse }}, {{ p.ville }}
+        } @else {
+          Logement n° {{ q.proprieteId }}
+        }
+      </p>
+    </div>
+    <span class="badge badge--{{ statusMeta[q.status].tone }}">
+      <mat-icon aria-hidden="true">{{ statusMeta[q.status].icon }}</mat-icon>
+      {{ statusMeta[q.status].label }}
+    </span>
+  </header>
+
+  <div class="layout">
+    <!-- ===== Premium breakdown ===== -->
+    <section class="panel" aria-labelledby="breakdown-title">
+      <h2 id="breakdown-title">Détail de la prime</h2>
+      <dl class="rows">
+        <div class="row">
+          <dt>Valeur assurée</dt>
+          <dd>{{ q.insuredValue | tnd }}</dd>
+        </div>
+        <div class="row">
+          <dt>Franchise</dt>
+          <dd>{{ q.deductible | tnd }}</dd>
+        </div>
+        <div class="row row--sep">
+          <dt>Prime pure <span class="hint">coût moyen attendu des sinistres</span></dt>
+          <dd>{{ q.purePremium | tnd }}</dd>
+        </div>
+        <div class="row">
+          <dt>Chargements <span class="hint">frais, marge et taxes</span></dt>
+          <dd>{{ f.loading | tnd }}</dd>
+        </div>
+        <div class="row row--total">
+          <dt>Prime annuelle</dt>
+          <dd>{{ q.annualPremium | tnd }}</dd>
+        </div>
+      </dl>
+      <p class="gr-muted rate">Soit {{ f.rate | number: '1.2-2' }} ‰ de la valeur assurée.</p>
+    </section>
+
+    <div class="side">
+      <!-- ===== Zone risk ===== -->
+      <section class="panel" aria-labelledby="zone-title">
+        <h2 id="zone-title">Risque de la zone</h2>
+        <p class="zone">{{ zoneLabel(q.zone.zoneId) }}</p>
+        <div class="gauge gauge--{{ scoreLevel(q.zoneScore) }}">
+          <div class="gauge__head">
+            <span>{{ scoreLabel[scoreLevel(q.zoneScore)] }}</span>
+            <strong>{{ q.zoneScore }} / 100</strong>
+          </div>
+          <div
+            class="gauge__track"
+            role="meter"
+            aria-label="Score de risque de la zone"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="q.zoneScore"
+          >
+            <div class="gauge__fill" [style.width.%]="q.zoneScore"></div>
+          </div>
+        </div>
+        <p class="gr-muted small">
+          Score figé au moment du calcul : il ne change pas votre prix si le score de la zone évolue
+          ensuite.
+          @if (q.zone.score !== q.zoneScore) {
+            Score actuel de la zone : {{ q.zone.score }} / 100.
+          }
+        </p>
+      </section>
+
+      <!-- ===== Validity / next step ===== -->
+      <section class="panel" aria-labelledby="validity-title">
+        <h2 id="validity-title">Validité</h2>
+        @switch (q.status) {
+          @case ('VALID') {
+            @if (f.daysLeft >= 0) {
+              <p>
+                Valable jusqu'au <strong>{{ q.validUntil | date: 'longDate' }}</strong> ({{
+                  f.daysLeft === 0 ? 'dernier jour' : f.daysLeft + ' jours restants'
+                }}).
+              </p>
+            } @else {
+              <p>La date de validité est dépassée ({{ q.validUntil | date: 'longDate' }}).</p>
+            }
+            <!-- TODO(feature): the quote becomes ACCEPTED when MS2 issues the policy (event policy.issued). -->
+            <p class="gr-muted small">
+              Ce devis passera à « Accepté » dès que le contrat correspondant sera émis.
+            </p>
+          }
+          @case ('ACCEPTED') {
+            <p>
+              Un contrat a été émis à partir de ce devis. Il ne peut plus être modifié ni supprimé.
+            </p>
+            <a mat-stroked-button routerLink="/espace/contrats">
+              <mat-icon>description</mat-icon>
+              Mes contrats
+            </a>
+          }
+          @default {
+            <p>Ce devis a expiré le {{ q.validUntil | date: 'longDate' }}.</p>
+          }
+        }
+      </section>
+
+      <!-- ===== Delete (forbidden by MS3 for an accepted quote) ===== -->
+      @if (q.status !== 'ACCEPTED') {
+        <section class="panel panel--danger" aria-labelledby="delete-title">
+          <h2 id="delete-title">Supprimer ce devis</h2>
+          @if (!confirming()) {
+            <button mat-stroked-button class="danger" type="button" (click)="confirming.set(true)">
+              <mat-icon>delete</mat-icon>
+              Supprimer
+            </button>
+          } @else {
+            <p role="alert">Supprimer définitivement le devis n° {{ q.id }} ?</p>
+            <div class="confirm">
+              <button
+                mat-flat-button
+                class="danger-flat"
+                type="button"
+                [disabled]="deleting()"
+                (click)="remove()"
+              >
+                {{ deleting() ? 'Suppression…' : 'Oui, supprimer' }}
+              </button>
+              <button
+                mat-button
+                type="button"
+                [disabled]="deleting()"
+                (click)="confirming.set(false)"
+              >
+                Annuler
+              </button>
+            </div>
+          }
+        </section>
+      }
+    </div>
+  </div>
+}
