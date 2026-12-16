@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { RouterLink } from '@angular/router';
 import { PropertyApi } from '@core/api/property.api';
 import { Propriete, StatutPropriete, TypeLogement } from '@core/models';
 import { NotifyService } from '@core/notifications/notify.service';
@@ -20,7 +21,7 @@ type Layout = 'grid' | 'list';
 /** MS1 — "Mes propriétés": list, search / filters, create, edit and delete. */
 @Component({
   selector: 'app-properties-page',
-  imports: [DecimalPipe, MatButtonModule, MatIconModule, MatTooltipModule, PageHeader],
+  imports: [DecimalPipe, MatButtonModule, MatIconModule, MatTooltipModule, PageHeader, RouterLink],
   templateUrl: './properties.page.html',
   styleUrl: './properties.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
