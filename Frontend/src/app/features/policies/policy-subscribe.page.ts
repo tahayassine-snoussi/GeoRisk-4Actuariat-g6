@@ -14,13 +14,13 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PolicyApi } from '@core/api/policy.api';
-import { PricingApi } from '@core/api/pricing.api';
 import { PropertyApi } from '@core/api/property.api';
 import { AuthService } from '@core/auth/auth.service';
 import { Propriete, Quote } from '@core/models';
 import { NotifyService } from '@core/notifications/notify.service';
 import { TndPipe } from '@shared/pipes/tnd.pipe';
 import { PageHeader } from '@shared/ui/page-header/page-header';
+import { PolicyQuoteLookup } from './policy-access';
 import { ReadableError, isoDate, readError } from './policy.helpers';
 
 /** Same bound as @Digits(integer = 12, fraction = 2) on the backend. */
@@ -216,7 +216,7 @@ const endAfterStart = (group: AbstractControl): ValidationErrors | null => {
 export class PolicySubscribePage {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly propertyApi = inject(PropertyApi);
-  private readonly pricingApi = inject(PricingApi);
+  private readonly quotesLookup = inject(PolicyQuoteLookup);
   private readonly policyApi = inject(PolicyApi);
   private readonly auth = inject(AuthService);
   private readonly notify = inject(NotifyService);
@@ -339,7 +339,7 @@ export class PolicySubscribePage {
     this.quotes.set([]);
     this.quotesError.set(null);
     this.loadingQuotes.set(true);
-    this.pricingApi.listByProperty(id).subscribe({
+    this.quotesLookup.listByProperty(id).subscribe({
       next: (list) => {
         this.quotes.set(list);
         this.loadingQuotes.set(false);

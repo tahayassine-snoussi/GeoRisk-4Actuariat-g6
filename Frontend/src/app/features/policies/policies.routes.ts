@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { roleGuard } from '@core/guards/auth.guards';
+import { policyAdminGuard } from './policy-access';
 
 const TITLE = 'GeoRisk Habitat';
 
@@ -18,7 +18,7 @@ export default [
   {
     path: 'admin',
     title: `Administration des contrats · ${TITLE}`,
-    canActivate: [roleGuard('ADMIN')],
+    canActivate: [policyAdminGuard],
     loadComponent: () => import('./policies-admin.page').then((m) => m.PoliciesAdminPage),
   },
   {

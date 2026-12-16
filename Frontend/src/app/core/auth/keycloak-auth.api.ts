@@ -153,7 +153,7 @@ function toTokenSet(r: TokenResponse): TokenSet {
 
 function rolesOf(accessToken: string): UserRole[] {
   const roles = decodePayload(accessToken).realm_access?.roles ?? [];
-  return (['CLIENT', 'ADMIN'] as const).filter((r) => roles.includes(r));
+  return roles.includes('CLIENT') ? ['CLIENT'] : [];
 }
 
 /** Reads the (unverified) payload of a JWT. Display purposes only: the backend verifies the signature. */

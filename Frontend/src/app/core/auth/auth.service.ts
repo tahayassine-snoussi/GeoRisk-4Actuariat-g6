@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 import { NotifyService } from '../notifications/notify.service';
 import { AuthApi } from './auth.api';
-import { AuthSession, AuthUser, LoginRequest, RegisterRequest, UserRole } from './auth.models';
+import { AuthSession, AuthUser, LoginRequest, RegisterRequest } from './auth.models';
 import { SessionStorage } from './session-storage';
 
 /** Refresh the access token when it expires in less than this. */
@@ -23,8 +23,6 @@ export class AuthService {
 
   readonly user = computed<AuthUser | null>(() => this.session()?.user ?? null);
   readonly isAuthenticated = computed(() => this.session() !== null);
-  /** Display only: the backend checks the role on every call. */
-  readonly isAdmin = computed(() => this.hasRole('ADMIN'));
   readonly initials = computed(() => {
     const u = this.user();
     return u ? `${u.prenom.charAt(0)}${u.nom.charAt(0)}`.toUpperCase() : '';
@@ -60,10 +58,6 @@ export class AuthService {
       shareReplay({ bufferSize: 1, refCount: false }),
     );
     return this.refreshing;
-  }
-
-  hasRole(role: UserRole): boolean {
-    return this.session()?.user.roles.includes(role) ?? false;
   }
 
   /** True while the user can still call the API (valid access token or renewable session). */

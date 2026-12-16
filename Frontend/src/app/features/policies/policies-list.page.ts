@@ -8,6 +8,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { Policy, PolicyStatus } from '@core/models';
 import { TndPipe } from '@shared/pipes/tnd.pipe';
 import { PageHeader } from '@shared/ui/page-header/page-header';
+import { injectIsAdmin } from './policy-access';
 import { STATUS_FILTERS, STATUS_META, readError } from './policy.helpers';
 
 type StatusFilter = PolicyStatus | 'ALL';
@@ -22,7 +23,7 @@ type StatusFilter = PolicyStatus | 'ALL';
       title="Mes polices"
       subtitle="Vos contrats d'assurance habitation contre le risque d'inondation."
     >
-      @if (auth.isAdmin()) {
+      @if (isAdmin()) {
         <a mat-stroked-button routerLink="admin">
           <mat-icon>admin_panel_settings</mat-icon>
           Administration
@@ -123,7 +124,8 @@ type StatusFilter = PolicyStatus | 'ALL';
 })
 export class PoliciesListPage {
   private readonly api = inject(PolicyApi);
-  protected readonly auth = inject(AuthService);
+  private readonly auth = inject(AuthService);
+  protected readonly isAdmin = injectIsAdmin();
 
   protected readonly filters = STATUS_FILTERS;
   protected readonly meta = STATUS_META;

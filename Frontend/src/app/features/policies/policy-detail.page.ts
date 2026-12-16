@@ -4,10 +4,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { PolicyApi } from '@core/api/policy.api';
-import { AuthService } from '@core/auth/auth.service';
 import { Policy } from '@core/models';
 import { TndPipe } from '@shared/pipes/tnd.pipe';
 import { PageHeader } from '@shared/ui/page-header/page-header';
+import { injectIsAdmin } from './policy-access';
 import { STATUS_META, readError } from './policy.helpers';
 
 /** MS2 — detail of one policy: coverage, status, period and active alerts. */
@@ -24,7 +24,7 @@ import { STATUS_META, readError } from './policy.helpers';
         <mat-icon>arrow_back</mat-icon>
         Mes contrats
       </a>
-      @if (auth.isAdmin()) {
+      @if (isAdmin()) {
         <a mat-stroked-button routerLink="../admin">
           <mat-icon>admin_panel_settings</mat-icon>
           Administrer
@@ -118,7 +118,7 @@ import { STATUS_META, readError } from './policy.helpers';
 })
 export class PolicyDetailPage {
   private readonly api = inject(PolicyApi);
-  protected readonly auth = inject(AuthService);
+  protected readonly isAdmin = injectIsAdmin();
 
   /** Route parameter (withComponentInputBinding). */
   readonly id = input.required<string>();
