@@ -9,7 +9,7 @@ import tn.esprit.georisk.pricingservice.domain.entities.ZoneRiskCache;
 import tn.esprit.georisk.pricingservice.domain.enums.QuoteStatus;
 import tn.esprit.georisk.pricingservice.repository.QuoteRepository;
 import tn.esprit.georisk.pricingservice.service.interfaces.IQuoteService;
-import tn.esprit.georisk.pricingservice.service.interfaces.IZoneRiskCacheService;
+import tn.esprit.georisk.pricingservice.service.interfaces.IZoneScoreProvider;
 import tn.esprit.georisk.pricingservice.web.dto.QuoteRequest;
 
 import java.time.LocalDate;
@@ -20,8 +20,7 @@ import java.util.List;
 public class QuoteServiceImpl implements IQuoteService {
 
     private final QuoteRepository repository;
-    private final IZoneRiskCacheService zoneService;
-
+    private final IZoneScoreProvider zoneScoreProvider;
     @Override
     public List<Quote> getAll() {
         return repository.findAll();
@@ -71,7 +70,7 @@ public class QuoteServiceImpl implements IQuoteService {
 
     /** Copie les données du client dans l'entité et fige le score de la zone. */
     private void applyRequest(Quote quote, QuoteRequest request) {
-        ZoneRiskCache zone = zoneService.getById(request.zoneId());   // 404 si la zone n'existe pas
+        ZoneRiskCache zone = zoneScoreProvider.currentZone(request.zoneId());   // MS5, sinon cache
         quote.setProprieteId(request.proprieteId());
         quote.setZone(zone);
         quote.setZoneScore(zone.getScore());                          // score figé au moment du devis
