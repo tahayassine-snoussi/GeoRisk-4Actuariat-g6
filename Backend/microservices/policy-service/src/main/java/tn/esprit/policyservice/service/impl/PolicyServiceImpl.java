@@ -1,11 +1,13 @@
 package tn.esprit.policyservice.service.impl;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.policyservice.domain.entities.Policy;
 import tn.esprit.policyservice.domain.enums.PolicyStatus;
+import tn.esprit.policyservice.messaging.PolicyIssuedEvent;
 import tn.esprit.policyservice.repository.PolicyRepository;
 import tn.esprit.policyservice.service.interfaces.IPolicyService;
 import tn.esprit.policyservice.web.dto.CoverageResponse;
@@ -13,17 +15,35 @@ import tn.esprit.policyservice.web.dto.PolicyPatchRequest;
 import tn.esprit.policyservice.web.dto.PolicyProposalRequest;
 import tn.esprit.policyservice.web.dto.PolicyResponse;
 
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 @Transactional
 public class PolicyServiceImpl implements IPolicyService {
 
-    private final PolicyRepository repository;
+    /** Statuts terminaux : plus aucune modification possible. */
+    private static final Set<PolicyStatus> TERMINAL =
+            EnumSet.of(PolicyStatus.REFUSED, PolicyStatus.EXPIRED, PolicyStatus.CANCELLED);
 
-    public PolicyServiceImpl(PolicyRepository repository) {
+    /** Transitions de statut autorisées (les autres renvoient 409). */
+    private static final Map<PolicyStatus, Set<PolicyStatus>> ALLOWED = new EnumMap<>(Map.of(
+            PolicyStatus.PROPOSED, EnumSet.of(PolicyStatus.ACTIVE, PolicyStatus.REFUSED, PolicyStatus.CANCELLED),
+            PolicyStatus.ACTIVE, EnumSet.of(PolicyStatus.CANCELLED, PolicyStatus.EXPIRED),
+            PolicyStatus.REFUSED, EnumSet.noneOf(PolicyStatus.class),
+            PolicyStatus.EXPIRED, EnumSet.noneOf(PolicyStatus.class),
+            PolicyStatus.CANCELLED, EnumSet.noneOf(PolicyStatus.class)));
+
+    private final PolicyRepository repository;
+    private final ApplicationEventPublisher events;
+
+    public PolicyServiceImpl(PolicyRepository repository, ApplicationEventPublisher events) {
         this.repository = repository;
+        this.events = events;
     }
 
     @Override
@@ -51,15 +71,30 @@ public class PolicyServiceImpl implements IPolicyService {
     @Override
     public PolicyResponse patch(Long id, PolicyPatchRequest request) {
         Policy policy = getOrThrow(id);
-        if (policy.getStatus() == PolicyStatus.EXPIRED || policy.getStatus() == PolicyStatus.CANCELLED) {
+        PolicyStatus current = policy.getStatus();
+        if (TERMINAL.contains(current)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Police " + policy.getStatus() + " : modification impossible");
+                    "Police " + current + " : modification impossible");
+        }
+        PolicyStatus target = request.getStatus();
+        if (target != null && target != current && !ALLOWED.get(current).contains(target)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Transition de statut interdite : " + current + " vers " + target
+                            + " (autorisées : " + ALLOWED.get(current) + ")");
         }
         if (request.getAnnualPremium() != null) policy.setAnnualPremium(request.getAnnualPremium());
         if (request.getCoverageLimit() != null) policy.setCoverageLimit(request.getCoverageLimit());
         if (request.getDeductible() != null) policy.setDeductible(request.getDeductible());
-        if (request.getStatus() != null) policy.setStatus(request.getStatus());
-        return PolicyResponse.from(repository.save(policy));
+        if (target != null) policy.setStatus(target);
+        Policy saved = repository.save(policy);
+
+        // Police émise : PROPOSED -> ACTIVE, une seule fois. Publiée sur RabbitMQ après le commit.
+        if (current == PolicyStatus.PROPOSED && target == PolicyStatus.ACTIVE) {
+            events.publishEvent(new PolicyIssuedEvent(UUID.randomUUID().toString(), saved.getId(),
+                    saved.getPolicyNumber(), saved.getProprieteId(), saved.getProprietaireId(),
+                    saved.getQuoteId()));
+        }
+        return PolicyResponse.from(saved);
     }
 
     @Override
