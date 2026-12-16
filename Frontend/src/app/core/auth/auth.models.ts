@@ -3,7 +3,8 @@
  * The user maps to Proprietaire (MS1): `id` = idProprietaire (read from GET /api/proprietaires/me),
  * and Proprietaire.keycloakUserId holds the Keycloak user id (the `sub` claim of the token).
  */
-export type UserRole = 'CLIENT';
+/** Realm roles of Keycloak (realm_access.roles). ADMIN manages policies (MS2). */
+export type UserRole = 'CLIENT' | 'ADMIN';
 
 export interface AuthUser {
   id: number;
