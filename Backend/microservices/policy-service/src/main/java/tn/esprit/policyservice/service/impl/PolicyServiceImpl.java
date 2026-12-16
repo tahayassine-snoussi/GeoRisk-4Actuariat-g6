@@ -69,6 +69,15 @@ public class PolicyServiceImpl implements IPolicyService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<PolicyResponse> search(Long proprietaireId, Long proprieteId, PolicyStatus status, String zoneId) {
+        String zone = (zoneId == null || zoneId.isBlank()) ? null : zoneId.trim();
+        return repository.search(proprietaireId, proprieteId, status, zone).stream()
+                .map(PolicyResponse::from)
+                .toList();
+    }
+
+    @Override
     public PolicyResponse patch(Long id, PolicyPatchRequest request) {
         Policy policy = getOrThrow(id);
         PolicyStatus current = policy.getStatus();

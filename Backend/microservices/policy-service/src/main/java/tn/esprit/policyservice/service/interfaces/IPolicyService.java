@@ -14,6 +14,8 @@ public interface IPolicyService {
 
     PolicyResponse findById(Long id);
 
+    List<PolicyResponse> search(Long proprietaireId, Long proprieteId, PolicyStatus status, String zoneId);
+
     PolicyResponse patch(Long id, PolicyPatchRequest request);
 
     CoverageResponse getCoverage(Long id);

@@ -126,6 +126,16 @@ FORMAT DES ERREURS (réponse JSON)
   Body : aucun
   Attendu : 404 en JSON (et non 500)
 
+[B6] Lister les polices (ajout hors slides, pour l'interface)
+  GET  http://localhost:8082/api/policies
+  En-tête : Authorization: Bearer {{clientToken}}
+  Filtres optionnels : ?proprietaireId=1  ?proprieteId=1  ?status=ACTIVE  ?zoneId=TUNIS-01
+  Exemple : GET http://localhost:8082/api/policies?proprietaireId=1&status=ACTIVE
+  Attendu : 200, polices 2 puis 1 (tri par id décroissant), chacune avec
+            "alertFlags" (alertes actives seulement : la 1 a ALERT-DEMO-001 pendant 3 jours
+            après le premier chargement des données de démo)
+  ?status=FOO -> 400 avec la liste des valeurs acceptées
+
 [B5] Info instance (démo du load balancing) : PUBLIQUE, sans jeton
   GET  http://localhost:8082/api/policies/instance-info
   Body : aucun
@@ -279,6 +289,28 @@ FORMAT DES ERREURS (réponse JSON)
     "annualPremium": 900
   }
   Attendu : 409, "Police EXPIRED : modification impossible"
+
+[D4b] Transitions de statut (ADMIN)
+  Autorisées : PROPOSED -> ACTIVE, REFUSED ou CANCELLED ; ACTIVE -> CANCELLED ou EXPIRED.
+  REFUSED, EXPIRED et CANCELLED sont terminaux (409).
+  PATCH http://localhost:8082/api/policies/1   (ACTIVE)
+  En-tête : Authorization: Bearer {{adminToken}}
+  Body : { "status": "PROPOSED" }
+  Attendu : 409 "Transition de statut interdite : ACTIVE vers PROPOSED (autorisées : [EXPIRED, CANCELLED])"
+
+[D4c] Émission d'une police et événement policy.issued
+  1. Créer une proposition (C1, nouveau quoteId) avec un proprieteId qui existe dans
+     property-service, noter son id.
+  2. PATCH http://localhost:8082/api/policies/{id}
+     En-tête : Authorization: Bearer {{adminToken}}
+     Body : { "status": "ACTIVE" }
+     Attendu : 200, "status": "ACTIVE"
+  3. Log policy-service : "policy.issued publié : eventId=..., policy=..."
+     RabbitMQ (http://localhost:15672, guest/guest) : échange georisk.events,
+     file property.policy.issued consommée (0 message en attente, rien en DLQ).
+     Log property-service : "policy.issued reçu : policy=..., propriete=..."
+     GET /api/proprietes/{proprieteId} : statut ASSUREE.
+  Les polices de démo (1 à 6) n'ont jamais publié d'événement.
 
 [D5] Police inexistante
   PATCH http://localhost:8082/api/policies/9999
