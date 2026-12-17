@@ -44,6 +44,11 @@ public class Quote {
     @Column(nullable = false)
     private Long proprieteId;
 
+    private String keycloakUserId;      // propriétaire (sub du token), envoyé par MS1
+    private String type;                // APPARTEMENT, MAISON, VILLA
+    private Integer etage;
+    private Integer anneeConstruction;
+
     @NotNull(message = "la zone est obligatoire")
     @ManyToOne(optional = false)              // plusieurs devis -> une zone
     @JoinColumn(name = "zone_id", nullable = false)

@@ -4,13 +4,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import tn.esprit.georisk.pricingservice.config.PricingProperties;
 import tn.esprit.georisk.pricingservice.domain.entities.Quote;
 import tn.esprit.georisk.pricingservice.domain.entities.ZoneRiskCache;
 import tn.esprit.georisk.pricingservice.domain.enums.QuoteStatus;
 import tn.esprit.georisk.pricingservice.repository.QuoteRepository;
+import tn.esprit.georisk.pricingservice.service.interfaces.IPremiumCalculator;
 import tn.esprit.georisk.pricingservice.service.interfaces.IQuoteService;
 import tn.esprit.georisk.pricingservice.service.interfaces.IZoneScoreProvider;
 import tn.esprit.georisk.pricingservice.web.dto.QuoteRequest;
+import tn.esprit.georisk.pricingservice.web.dto.internal.DemandeDevisDto;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -21,6 +24,8 @@ public class QuoteServiceImpl implements IQuoteService {
 
     private final QuoteRepository repository;
     private final IZoneScoreProvider zoneScoreProvider;
+    private final IPremiumCalculator premiumCalculator;
+    private final PricingProperties pricing;
     @Override
     public List<Quote> getAll() {
         return repository.findAll();
@@ -91,5 +96,27 @@ public class QuoteServiceImpl implements IQuoteService {
         }
         quote.setStatus(QuoteStatus.ACCEPTED);
         repository.save(quote);
+    }
+    @Override
+    public Quote createFromDemande(DemandeDevisDto d) {
+        ZoneRiskCache zone = zoneScoreProvider.currentZone(d.zoneId());            // S3 : MS5, sinon cache
+        IPremiumCalculator.Premium prime = premiumCalculator.calculerPrime(
+                d.valeur(), zone.getScore(), d.type(), d.etage(), d.anneeConstruction());
+
+        Quote quote = new Quote();
+        quote.setProprieteId(d.proprieteId());
+        quote.setKeycloakUserId(d.keycloakUserId());
+        quote.setType(d.type().toUpperCase());
+        quote.setEtage(d.etage());
+        quote.setAnneeConstruction(d.anneeConstruction());
+        quote.setZone(zone);
+        quote.setZoneScore(zone.getScore());                                       // score figé
+        quote.setInsuredValue(d.valeur());
+        quote.setDeductible(d.franchise() != null ? d.franchise() : pricing.standardDeductible());
+        quote.setPurePremium(prime.pure());
+        quote.setAnnualPremium(prime.annual());
+        quote.setStatus(QuoteStatus.VALID);
+        quote.setValidUntil(LocalDate.now().plusDays(30));
+        return repository.save(quote);
     }
 }
