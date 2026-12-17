@@ -1,6 +1,6 @@
 /**
- * Zones covered by GeoRisk Habitat (same ids / centres as the `zone` table of risk-engine-service).
- * TODO(MS5): replace this static list by RiskApi.listZones() once the gateway exposes /zones for real.
+ * Backup list of the zones covered by GeoRisk Habitat (same ids / centres as the `zone` table of
+ * risk-engine-service). Used when MS5 cannot be reached; the live list comes from ZonesStore.
  */
 export interface CoveredZone {
   id: string;
@@ -44,10 +44,17 @@ export function distanceKm(lat1: number, lon1: number, lat2: number, lon2: numbe
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/** Nearest covered zone of a point, and whether the point is inside its coverage radius. */
-export function nearestZone(lat: number, lon: number): ZoneMatch {
+/**
+ * Nearest zone of a point, and whether the point is inside its coverage radius.
+ * `zones` defaults to the backup list; pass the list coming from MS5 when available.
+ */
+export function nearestZone(
+  lat: number,
+  lon: number,
+  zones: readonly CoveredZone[] = COVERED_ZONES,
+): ZoneMatch {
   let best: ZoneMatch | null = null;
-  for (const zone of COVERED_ZONES) {
+  for (const zone of zones) {
     const d = distanceKm(lat, lon, zone.lat, zone.lon);
     if (!best || d < best.distanceKm) best = { zone, distanceKm: d, covered: false };
   }
@@ -55,8 +62,11 @@ export function nearestZone(lat: number, lon: number): ZoneMatch {
   return { ...match, covered: match.distanceKm <= COVERAGE_RADIUS_KM };
 }
 
-export function zoneById(id: string | null | undefined): CoveredZone | undefined {
-  return id ? COVERED_ZONES.find((z) => z.id === id) : undefined;
+export function zoneById(
+  id: string | null | undefined,
+  zones: readonly CoveredZone[] = COVERED_ZONES,
+): CoveredZone | undefined {
+  return id ? zones.find((z) => z.id === id) : undefined;
 }
 
 export function isInTunisia(lat: number, lon: number): boolean {

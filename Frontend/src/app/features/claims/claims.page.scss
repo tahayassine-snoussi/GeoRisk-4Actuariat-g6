@@ -1,0 +1,97 @@
+@use 'mixins' as gr;
+
+// Everything else (stats, toolbar, chips, cards, skeleton, states) comes from
+// ../properties/properties.page.scss so both pages look the same.
+// This file only adds what claims need.
+
+// ---- Toolbar: search + sort + layout (no "type" select) ---------------------------
+.toolbar__top--claims {
+  @include gr.from(md) {
+    grid-template-columns: minmax(240px, 1fr) auto auto;
+  }
+}
+
+// ---- Coloured edge of the card = tone of the status --------------------------------
+.card {
+  &[data-tone='teal']::before {
+    background: var(--gr-teal);
+  }
+  &[data-tone='green']::before {
+    background: var(--gr-success);
+  }
+  &[data-tone='orange']::before {
+    background: var(--gr-orange);
+  }
+  &[data-tone='warning']::before {
+    background: var(--gr-warning);
+  }
+  &[data-tone='danger']::before {
+    background: var(--gr-danger);
+  }
+  &[data-tone='muted']::before {
+    background: var(--gr-line);
+  }
+}
+
+// Claim opened by a flood alert: orange icon instead of navy
+.card__icon[data-origin='ALERT_PREOPEN'] {
+  background: var(--gr-orange-100);
+  color: var(--gr-orange-strong);
+}
+
+// ---- Extra badge tones (navy, teal and green already exist) ---------------------------
+.badge {
+  &[data-tone='orange'] {
+    background: var(--gr-orange-100);
+    color: var(--gr-orange-strong);
+  }
+  &[data-tone='warning'] {
+    background: var(--gr-warning-100);
+    color: var(--gr-warning);
+  }
+  &[data-tone='danger'] {
+    background: var(--gr-danger-100);
+    color: var(--gr-danger);
+  }
+  &[data-tone='muted'] {
+    background: var(--gr-cream-deep);
+    color: var(--gr-ink-muted);
+  }
+}
+
+// ---- Life cycle: 4 segments (déclaré, expertise, décision, indemnisé) ------------------
+.progress {
+  list-style: none;
+  margin: var(--gr-space-3) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+
+  li {
+    height: 6px;
+    border-radius: var(--gr-radius-pill);
+    background: var(--gr-cream-deep);
+    transition: background 0.3s ease;
+
+    &.done {
+      background: var(--gr-teal);
+    }
+    &.current:not(.failed) {
+      background: var(--gr-navy);
+    }
+    &.failed {
+      background: var(--gr-danger);
+    }
+  }
+}
+
+// ---- Line under the amount: refusal reason / pending check -------------------------------
+.zone {
+  &--danger {
+    color: var(--gr-danger);
+  }
+  &--warning {
+    color: var(--gr-warning);
+  }
+}
