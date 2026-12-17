@@ -10,7 +10,7 @@ import { NotifyService } from '@core/notifications/notify.service';
 import { PageHeader } from '@shared/ui/page-header/page-header';
 import { DeletePropertyData, DeletePropertyDialog } from './delete-property.dialog';
 import { PropertyFormData, PropertyFormDialog } from './property-form.dialog';
-import { STATUT_META, TYPE_META, TYPE_OPTIONS, normalize, zoneLabel } from './property.helpers';
+import { STATUT_META, TYPE_META, TYPE_OPTIONS, normalize, zoneLabel,httpMessage } from './property.helpers';
 
 type StatutFilter = StatutPropriete | 'ALL';
 type TypeFilter = TypeLogement | 'ALL';
@@ -52,12 +52,14 @@ export class PropertiesPage {
   protected readonly items = signal<Propriete[]>([]);
   protected readonly loading = signal(true);
   protected readonly loadError = signal(false);
+  protected readonly quoting = signal<number | null>(null);
 
   protected readonly query = signal('');
   protected readonly statut = signal<StatutFilter>('ALL');
   protected readonly type = signal<TypeFilter>('ALL');
   protected readonly sort = signal<SortKey>('recent');
   protected readonly layout = signal<Layout>('grid');
+
 
   protected readonly stats = computed(() => {
     const list = this.items();
@@ -157,6 +159,26 @@ export class PropertiesPage {
         this.items.update((list) => list.filter((p) => p.idPropriete !== propriete.idPropriete));
         this.notify.success('Logement supprimé.');
       });
+  }
+  protected requestQuote(propriete: Propriete): void {
+    this.quoting.set(propriete.idPropriete);
+    this.api.requestQuote(propriete.idPropriete).subscribe({
+      next: (updated) => {
+        this.quoting.set(null);
+        this.items.update((list) =>
+          list.map((p) => (p.idPropriete === updated.idPropriete ? updated : p)),
+        );
+        if (updated.statut === 'TARIFEE') {
+          this.notify.success(`Devis n° ${updated.quoteId} obtenu : le logement est tarifé.`);
+        } else {
+          this.notify.error('Le service de tarification est indisponible. Réessayez plus tard.');
+        }
+      },
+      error: (e) => {
+        this.quoting.set(null);
+        this.notify.error(httpMessage(e, 'Impossible de demander le devis pour le moment.'));
+      },
+    });
   }
 
   private openForm(propriete: Propriete | null): void {
