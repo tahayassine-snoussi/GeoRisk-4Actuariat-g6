@@ -17,4 +17,9 @@ public interface IQuoteService {
     void markAccepted(Long quoteId);
     // S2 : devis demandé par MS1, prime calculée par MS3
     Quote createFromDemande(DemandeDevisDto demande);
+    // asynchrone : devis VALID dont la date est dépassée -> EXPIRED (+ quote.expired)
+    int expireOutdated();
+
+    // asynchrone : logement supprimé dans MS1 -> ses devis VALID passent à EXPIRED
+    int expireForPropriete(Long proprieteId);
 }

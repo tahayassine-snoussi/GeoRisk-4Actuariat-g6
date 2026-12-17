@@ -8,6 +8,7 @@ import tn.esprit.georisk.pricingservice.config.PricingProperties;
 import tn.esprit.georisk.pricingservice.domain.entities.Quote;
 import tn.esprit.georisk.pricingservice.domain.entities.ZoneRiskCache;
 import tn.esprit.georisk.pricingservice.domain.enums.QuoteStatus;
+import tn.esprit.georisk.pricingservice.messaging.QuoteEventPublisher;
 import tn.esprit.georisk.pricingservice.repository.QuoteRepository;
 import tn.esprit.georisk.pricingservice.service.interfaces.IPremiumCalculator;
 import tn.esprit.georisk.pricingservice.service.interfaces.IQuoteService;
@@ -26,6 +27,7 @@ public class QuoteServiceImpl implements IQuoteService {
     private final IZoneScoreProvider zoneScoreProvider;
     private final IPremiumCalculator premiumCalculator;
     private final PricingProperties pricing;
+    private final QuoteEventPublisher eventPublisher;
     @Override
     public List<Quote> getAll() {
         return repository.findAll();
@@ -118,5 +120,25 @@ public class QuoteServiceImpl implements IQuoteService {
         quote.setStatus(QuoteStatus.VALID);
         quote.setValidUntil(LocalDate.now().plusDays(30));
         return repository.save(quote);
+    }
+    @Override
+    public int expireOutdated() {
+        List<Quote> outdated = repository.findByStatusAndValidUntilBefore(QuoteStatus.VALID, LocalDate.now());
+        for (Quote q : outdated) {
+            q.setStatus(QuoteStatus.EXPIRED);
+            repository.save(q);
+            eventPublisher.quoteExpired(q.getId(), q.getProprieteId());   // MS1 remettra le logement en ENREGISTREE
+        }
+        return outdated.size();
+    }
+
+    @Override
+    public int expireForPropriete(Long proprieteId) {
+        List<Quote> valid = repository.findByProprieteId(proprieteId).stream()
+                .filter(q -> q.getStatus() == QuoteStatus.VALID)   // un devis ACCEPTED est lié à une police : on n'y touche pas
+                .toList();
+        valid.forEach(q -> q.setStatus(QuoteStatus.EXPIRED));
+        repository.saveAll(valid);
+        return valid.size();
     }
 }
