@@ -16,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import georisk.propertyservice.client.DevisDto;
 import georisk.propertyservice.service.interfaces.ITarificationService;
+import georisk.propertyservice.messaging.ProprieteEventPublisher;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -32,7 +35,7 @@ public class ProprieteServiceImpl implements IProprieteService {
     private final ProprietaireRepository proprietaireRepository;
     private final IZoneService zoneService;
     private final ITarificationService tarificationService;
-
+    private final ProprieteEventPublisher eventPublisher;
     @Override
     public List<Propriete> getAll() {
         return repository.findAll();
@@ -113,12 +116,24 @@ public class ProprieteServiceImpl implements IProprieteService {
     @Transactional
     public void delete(Long id) {
         Propriete existing = getById(id);
-        if (existing.getQuoteId() != null) {
+        // Seul un logement assuré est protégé : son devis est ACCEPTED, lié à une police.
+        if (existing.getStatut() == StatutPropriete.ASSUREE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "La propriété " + id + " est liée au devis " + existing.getQuoteId()
-                            + " : suppression interdite");
+                    "La propriété " + id + " est assurée (devis " + existing.getQuoteId()
+                            + ") : suppression interdite");
         }
         repository.delete(existing);
+        publierApresCommit(id);   // MS3 passera ses devis VALID de ce logement en EXPIRED
+    }
+
+    /** Le message part seulement si la suppression est validée en base (pas d'événement sur un rollback). */
+    private void publierApresCommit(Long proprieteId) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                eventPublisher.publierSupprimee(proprieteId);
+            }
+        });
     }
 
     /** Champs obligatoires et plausibles : évite les erreurs 500 et les données incohérentes. */
@@ -234,6 +249,31 @@ public class ProprieteServiceImpl implements IProprieteService {
                     "Le service de tarification est indisponible, réessayez plus tard.");
         }
         return result;
+    }
+
+    /** quote.expired : le devis a expiré chez MS3 → le logement redevient ENREGISTREE (nouveau devis possible). */
+    @Override
+    @Transactional
+    public void remettreEnregistree(Long proprieteId, Long quoteId) {
+        Propriete p = repository.findById(proprieteId).orElse(null);
+        if (p == null) {
+            log.info("quote.expired ignoré : propriété {} introuvable (supprimée entre-temps)", proprieteId);
+            return;                                  // pas de retry/DLQ pour un logement supprimé
+        }
+        if (p.getStatut() != StatutPropriete.TARIFEE) {
+            log.info("quote.expired ignoré : propriété {} est {} (assurée ou déjà remise à zéro)",
+                    proprieteId, p.getStatut());
+            return;                                  // ASSUREE jamais touchée ; idempotent
+        }
+        if (quoteId != null && !quoteId.equals(p.getQuoteId())) {
+            log.info("quote.expired ignoré : devis {} n'est plus le devis courant ({}) de la propriété {}",
+                    quoteId, p.getQuoteId(), proprieteId);
+            return;                                  // message ancien : un devis plus récent existe
+        }
+        p.setStatut(StatutPropriete.ENREGISTREE);
+        p.setQuoteId(null);
+        repository.save(p);
+        log.info("quote.expired : propriété {} remise en ENREGISTREE", proprieteId);
     }
 
 }
