@@ -20,11 +20,11 @@ export type DamageCause = 'FLOOD' | 'OTHER';
 
 export interface Expertise {
   id: number;
-  expertId: string;
-  visitDate: string;
+  expertId: string | null;
+  visitDate: string | null;
   cause: DamageCause;
-  assessedDamage: number;
-  findings: string;
+  assessedDamage: number | null;
+  findings: string | null;
 }
 
 export interface Claim {
@@ -32,17 +32,32 @@ export interface Claim {
   claimNumber: string;
   policyId: number;
   proprietaireId: number;
-  zoneId: string;
+  zoneId: string | null;
   origin: ClaimOrigin;
   alertId: string | null;
   incidentDate: string;
   estimatedDamage: number;
-  coverageLimit: number;
-  deductible: number;
+  /** Copied from the policy. null while the claim is PENDING_CHECK. */
+  coverageLimit: number | null;
+  deductible: number | null;
   approvedAmount: number | null;
   paidAmount: number | null;
   paidAt: string | null;
   rejectionReason: string | null;
   status: ClaimStatus;
   expertise: Expertise | null;
+}
+
+/**
+ * Body of POST /api/claims (owner declaration).
+ * The backend checks the policy with policy-service (S6), then sets claimNumber, origin, status,
+ * coverageLimit and deductible itself.
+ */
+export interface ClaimDraft {
+  policyId: number;
+  proprietaireId: number;
+  zoneId: string | null;
+  /** ISO date (yyyy-MM-dd), not in the future. */
+  incidentDate: string;
+  estimatedDamage: number;
 }

@@ -1,0 +1,138 @@
+<h2 mat-dialog-title class="title">
+  <span class="title__icon"><mat-icon>add_alert</mat-icon></span>
+  <span>
+    Déclarer un sinistre
+    <small
+    >Choisissez le contrat concerné et décrivez le dégât : nous vérifions votre garantie.</small
+    >
+  </span>
+</h2>
+
+<mat-dialog-content class="content">
+  <form id="claim-form" class="layout" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    @if (error(); as message) {
+      <div class="alert" role="alert">
+        <mat-icon>error</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+
+    <!-- ===== Left: which contract? ===== -->
+    <div class="col">
+      <fieldset class="types">
+        <legend>Contrat concerné</legend>
+
+        @if (loadingPolicies()) {
+          <div class="zone">
+            <mat-spinner diameter="20" />
+            <div><strong>Chargement de vos contrats…</strong></div>
+          </div>
+        } @else if (policies().length > 0) {
+          <div class="policies">
+            @for (p of policies(); track p.id) {
+              <label class="type">
+                <input type="radio" formControlName="policyId" [value]="p.id" />
+                <span class="type__card policy">
+                  <mat-icon>contract</mat-icon>
+                  <span class="policy__text">
+                    <strong>{{ p.policyNumber }}</strong>
+                    <span>Zone {{ p.zoneId }} · jusqu'au {{ p.endDate | date: 'd MMM y' }}</span>
+                  </span>
+                </span>
+              </label>
+            }
+          </div>
+          @if (form.controls.policyId.touched && form.controls.policyId.invalid) {
+            <p class="field-error">Choisissez un contrat.</p>
+          }
+        } @else {
+          <mat-form-field>
+            <mat-label>Numéro du contrat</mat-label>
+            <input
+              matInput
+              type="number"
+              inputmode="numeric"
+              formControlName="policyId"
+              min="1"
+              step="1"
+            />
+            <mat-hint>Identifiant de votre police d'assurance (ex. 1)</mat-hint>
+            <mat-error>{{ fieldError(form.controls.policyId) }}</mat-error>
+          </mat-form-field>
+        }
+      </fieldset>
+
+      @if (selected(); as p) {
+        <div class="zone zone--ok" aria-live="polite">
+          <mat-icon>verified_user</mat-icon>
+          <div>
+            <strong>Garantie inondation active</strong>
+            <span>
+              Plafond {{ p.coverageLimit | number: '1.0-0' }} TND · franchise
+              {{ p.deductible | number: '1.0-0' }} TND · du {{ p.startDate | date: 'd MMM y' }} au
+              {{ p.endDate | date: 'd MMM y' }}
+            </span>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- ===== Right: what happened? ===== -->
+    <div class="col">
+      <div class="map-head">
+        <h3><mat-icon>water_damage</mat-icon> Le sinistre</h3>
+      </div>
+
+      <mat-form-field>
+        <mat-label>Date du sinistre</mat-label>
+        <input matInput type="date" formControlName="incidentDate" [max]="today" />
+        <mat-hint>Elle doit être comprise dans la période de votre contrat.</mat-hint>
+        <mat-error>{{ fieldError(form.controls.incidentDate) }}</mat-error>
+      </mat-form-field>
+
+      <mat-form-field>
+        <mat-label>Dommages estimés</mat-label>
+        <input
+          matInput
+          type="number"
+          inputmode="numeric"
+          formControlName="estimatedDamage"
+          min="1"
+          step="100"
+        />
+        <span matTextSuffix>&nbsp;TND</span>
+        <mat-hint>Votre estimation : un expert la confirmera.</mat-hint>
+        <mat-error>{{ fieldError(form.controls.estimatedDamage) }}</mat-error>
+      </mat-form-field>
+
+      <div class="zone">
+        <mat-icon>info</mat-icon>
+        <div>
+          <strong>Et ensuite ?</strong>
+          <span>
+            Votre contrat est vérifié automatiquement. Si le service est momentanément indisponible,
+            le sinistre est enregistré et vérifié un peu plus tard.
+          </span>
+        </div>
+      </div>
+    </div>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="actions">
+  <button mat-button type="button" mat-dialog-close [disabled]="saving()">Annuler</button>
+  <button
+    mat-flat-button
+    class="gr-btn-accent"
+    type="submit"
+    form="claim-form"
+    [disabled]="saving()"
+  >
+    @if (saving()) {
+      <mat-spinner diameter="18" />
+    } @else {
+      <mat-icon>send</mat-icon>
+    }
+    Déclarer le sinistre
+  </button>
+</mat-dialog-actions>
