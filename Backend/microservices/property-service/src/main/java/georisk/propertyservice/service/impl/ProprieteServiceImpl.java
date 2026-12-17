@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import georisk.propertyservice.client.DevisDto;
+import georisk.propertyservice.service.interfaces.ITarificationService;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -29,6 +31,7 @@ public class ProprieteServiceImpl implements IProprieteService {
     private final ProprieteRepository repository;
     private final ProprietaireRepository proprietaireRepository;
     private final IZoneService zoneService;
+    private final ITarificationService tarificationService;
 
     @Override
     public List<Propriete> getAll() {
@@ -80,7 +83,8 @@ public class ProprieteServiceImpl implements IProprieteService {
         // S1 : la zone est déterminée par MS5 (et non plus fiée au navigateur)
         propriete.setZoneId(resolveZone(
                 propriete.getLatitude(), propriete.getLongitude(), propriete.getZoneId()));
-        return repository.save(propriete);
+        Propriete saved = repository.save(propriete);     // statut ENREGISTREE, id généré
+        return tarifer(saved);                            // S2 : devis chez MS3
     }
 
     @Override
@@ -189,6 +193,47 @@ public class ProprieteServiceImpl implements IProprieteService {
         p.setStatut(StatutPropriete.ASSUREE);
         if (quoteId != null) p.setQuoteId(quoteId);
         repository.save(p);
+    }
+
+    /** S2 : succès → quoteId + TARIFEE ; échec → reste ENREGISTREE (la création réussit quand même). */
+    private Propriete tarifer(Propriete p) {
+        if (p.getZoneId() == null) {
+            log.info("S2 ignoré : propriété {} hors zone couverte, pas de devis", p.getIdPropriete());
+            return p;
+        }
+        DevisDto devis;
+        try {
+            devis = tarificationService.demanderDevis(p);
+        } catch (RuntimeException e) {
+            log.warn("S2 : devis impossible pour la propriété {} ({} - {}), elle reste ENREGISTREE",
+                    p.getIdPropriete(), e.getClass().getSimpleName(), e.getMessage());
+            return p;
+        }
+        if (devis == null || devis.id() == null) {
+            log.warn("S2 : réponse de MS3 sans id de devis pour la propriété {}", p.getIdPropriete());
+            return p;
+        }
+        p.setQuoteId(devis.id());
+        p.setStatut(StatutPropriete.TARIFEE);
+        log.info("S2 : devis {} créé par MS3 pour la propriété {} → TARIFEE", devis.id(), p.getIdPropriete());
+        return repository.save(p);
+    }
+
+    /** Redemande le devis d'une propriété restée ENREGISTREE (MS3 était en panne). */
+    @Override
+    @Transactional
+    public Propriete redemanderDevis(Long id) {
+        Propriete p = getById(id);
+        if (p.getStatut() != StatutPropriete.ENREGISTREE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette propriété a déjà un devis ou une police.");
+        }
+        Propriete result = tarifer(p);
+        if (result.getStatut() != StatutPropriete.TARIFEE) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Le service de tarification est indisponible, réessayez plus tard.");
+        }
+        return result;
     }
 
 }
