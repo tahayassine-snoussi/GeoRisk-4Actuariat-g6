@@ -102,8 +102,13 @@
         height="330px"
         [lat]="latitude()"
         [lon]="longitude()"
+        [zones]="zones()"
         (picked)="onPick($event)"
       />
+
+      @if (zonesSource() === 'backup') {
+        <p class="map-head__hint">Zones en mode secours (service de risque indisponible).</p>
+      }
 
       @if (match(); as m) {
         @if (m.covered) {

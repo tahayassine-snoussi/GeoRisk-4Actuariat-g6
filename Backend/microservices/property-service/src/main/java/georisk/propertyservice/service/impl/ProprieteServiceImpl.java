@@ -1,11 +1,14 @@
 package georisk.propertyservice.service.impl;
 
+import feign.FeignException;
+import georisk.propertyservice.client.ZoneDto;
 import georisk.propertyservice.domain.entities.Proprietaire;
 import georisk.propertyservice.domain.entities.Propriete;
 import georisk.propertyservice.domain.enums.StatutPropriete;
 import georisk.propertyservice.repository.ProprietaireRepository;
 import georisk.propertyservice.repository.ProprieteRepository;
 import georisk.propertyservice.service.interfaces.IProprieteService;
+import georisk.propertyservice.service.interfaces.IZoneService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Service
+@lombok.extern.slf4j.Slf4j
 @RequiredArgsConstructor
 public class ProprieteServiceImpl implements IProprieteService {
 
@@ -24,6 +28,7 @@ public class ProprieteServiceImpl implements IProprieteService {
 
     private final ProprieteRepository repository;
     private final ProprietaireRepository proprietaireRepository;
+    private final IZoneService zoneService;
 
     @Override
     public List<Propriete> getAll() {
@@ -72,6 +77,9 @@ public class ProprieteServiceImpl implements IProprieteService {
         propriete.setProprietaire(proprietaire);
         propriete.setQuoteId(null);
         propriete.setStatut(StatutPropriete.ENREGISTREE);
+        // S1 : la zone est déterminée par MS5 (et non plus fiée au navigateur)
+        propriete.setZoneId(resolveZone(
+                propriete.getLatitude(), propriete.getLongitude(), propriete.getZoneId()));
         return repository.save(propriete);
     }
 
@@ -86,7 +94,8 @@ public class ProprieteServiceImpl implements IProprieteService {
         existing.setVille(data.getVille());
         existing.setLatitude(data.getLatitude());
         existing.setLongitude(data.getLongitude());
-        existing.setZoneId(data.getZoneId());
+        existing.setZoneId(resolveZone(
+                data.getLatitude(), data.getLongitude(), data.getZoneId()));
         existing.setType(data.getType());
         existing.setSurfaceM2(data.getSurfaceM2());
         existing.setAnneeConstruction(data.getAnneeConstruction());
@@ -149,6 +158,23 @@ public class ProprieteServiceImpl implements IProprieteService {
         if (valeur == null || valeur.compareTo(VALEUR_MIN) < 0 || valeur.compareTo(VALEUR_MAX) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La valeur doit être comprise entre 20 000 et 2 000 000 TND");
+        }
+    }
+
+    /** S1 : la zone vient de MS5. Si MS5 est en panne, on garde la zone choisie par le propriétaire. */
+    private String resolveZone(double lat, double lon, String zoneChosenByClient) {
+        if (lat == 0 && lon == 0) {
+            log.info("S1 ignoré : latitude/longitude à 0, zone du client conservée ({})", zoneChosenByClient);
+            return zoneChosenByClient;
+        }
+        try {
+            String zone = zoneService.locate(lat, lon).map(ZoneDto::id).orElse(null);
+            log.info("S1 : MS5 a décidé zoneId={} pour ({}, {})", zone, lat, lon);
+            return zone;
+        } catch (RuntimeException e) {
+            log.warn("S1 : appel à MS5 échoué ({}), zone du client conservée : {}",
+                    e.getClass().getSimpleName() + " - " + e.getMessage(), zoneChosenByClient);
+            return zoneChosenByClient;
         }
     }
 

@@ -13,7 +13,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import georisk.propertyservice.service.exception.EmailAlreadyUsedException;
 import georisk.propertyservice.service.exception.IdentityProviderException;
-
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 /** Answers { "message": "..." } so the Angular app can show the text directly. */
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -49,5 +51,31 @@ public class ApiExceptionHandler {
 
     private static ResponseEntity<Map<String, String>> body(HttpStatus status, String message) {
         return ResponseEntity.status(status).body(Map.of("message", message));
+    }
+    // Zone introuvable chez MS5
+    @ExceptionHandler(FeignException.NotFound.class)
+    ResponseEntity<Map<String, String>> remoteNotFound(FeignException.NotFound e) {
+        return body(HttpStatus.NOT_FOUND, "Ressource introuvable dans le service de risque.");
+    }
+
+    // Réponse JSON illisible pour le DTO
+    @ExceptionHandler(DecodeException.class)
+    ResponseEntity<Map<String, String>> remoteDecode(DecodeException e) {
+        log.error("Réponse illisible de MS5", e);
+        return body(HttpStatus.BAD_GATEWAY, "Réponse invalide du service de risque.");
+    }
+
+    // Service arrêté ou absent d'Eureka
+    @ExceptionHandler(RetryableException.class)
+    ResponseEntity<Map<String, String>> remoteDown(RetryableException e) {
+        log.warn("MS5 injoignable : {}", e.getMessage());
+        return body(HttpStatus.SERVICE_UNAVAILABLE, "Le service de risque est momentanément indisponible.");
+    }
+
+    // Toute autre erreur Feign (ex. aucune instance dans Eureka : 503 du load balancer)
+    @ExceptionHandler(FeignException.class)
+    ResponseEntity<Map<String, String>> remoteOther(FeignException e) {
+        log.warn("Erreur Feign : {}", e.getMessage());
+        return body(HttpStatus.SERVICE_UNAVAILABLE, "Le service de risque est momentanément indisponible.");
     }
 }

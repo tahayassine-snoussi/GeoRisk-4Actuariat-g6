@@ -17,6 +17,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PropertyApi } from '@core/api/property.api';
 import { Propriete, ProprieteDraft, TypeLogement } from '@core/models';
 import { TUNISIA_BOUNDS, nearestZone } from '@core/data/tunisia-zones';
+import { ZonesStore } from '@core/data/zones.store';
 import { errorMessage } from '@shared/forms/form-validation';
 import { LocationPicker, MapPoint } from '@shared/ui/location-picker/location-picker';
 import { TYPE_OPTIONS, VALEUR_MAX, VALEUR_MIN, httpMessage } from './property.helpers';
@@ -54,12 +55,18 @@ export class PropertyFormDialog {
   private readonly api = inject(PropertyApi);
   private readonly ref = inject<MatDialogRef<PropertyFormDialog, Propriete>>(MatDialogRef);
   private readonly data = inject<PropertyFormData>(MAT_DIALOG_DATA);
+  private readonly zonesStore = inject(ZonesStore);
 
   protected readonly editing = this.data.propriete;
   protected readonly typeOptions = TYPE_OPTIONS;
   protected readonly valeurMin = VALEUR_MIN;
   protected readonly valeurMax = VALEUR_MAX;
   protected readonly currentYear = new Date().getFullYear();
+
+  /** Zones of the map: from MS5 when reachable, otherwise the static backup list. */
+  protected readonly zones = this.zonesStore.zones;
+  /** 'ms5' or 'backup' (to show a hint when MS5 is unreachable). */
+  protected readonly zonesSource = this.zonesStore.source;
 
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -116,10 +123,15 @@ export class PropertyFormDialog {
   protected readonly match = computed(() => {
     const lat = this.latitude();
     const lon = this.longitude();
-    return lat !== null && lon !== null ? nearestZone(lat, lon) : null;
+    return lat !== null && lon !== null ? nearestZone(lat, lon, this.zones()) : null;
   });
 
   protected readonly submitted = signal(false);
+
+  constructor() {
+    // Ask MS5 for the zones; the static list stays in place if it does not answer.
+    this.zonesStore.load();
+  }
 
   /** Called when the user clicks the map, drags the pin or uses "Ma position". */
   protected onPick(point: MapPoint): void {
@@ -129,7 +141,7 @@ export class PropertyFormDialog {
     latitude.markAsDirty();
     longitude.markAsDirty();
     // Suggest the city from the zone, unless the user already typed one.
-    const found = nearestZone(point.lat, point.lon);
+    const found = nearestZone(point.lat, point.lon, this.zones());
     if (found.covered && (!ville.value.trim() || !ville.dirty)) ville.setValue(found.zone.name);
   }
 
@@ -181,7 +193,7 @@ export class PropertyFormDialog {
 
   private zoneToSend(lat: number | null, lon: number | null): string | null {
     if (lat === null || lon === null) return this.editing?.zoneId ?? null;
-    const found = nearestZone(lat, lon);
+    const found = nearestZone(lat, lon, this.zones());
     return found.covered ? found.zone.id : null;
   }
 
