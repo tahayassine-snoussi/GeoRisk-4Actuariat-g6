@@ -78,4 +78,12 @@ public class ApiExceptionHandler {
         log.warn("Erreur Feign : {}", e.getMessage());
         return body(HttpStatus.SERVICE_UNAVAILABLE, "Le service de risque est momentanément indisponible.");
     }
+    // Circuit ouvert : on n'appelle même plus le service distant
+    @ExceptionHandler(io.github.resilience4j.circuitbreaker.CallNotPermittedException.class)
+    ResponseEntity<Map<String, String>> circuitOpen(
+            io.github.resilience4j.circuitbreaker.CallNotPermittedException e) {
+        log.warn("Circuit ouvert : {}", e.getMessage());
+        return body(HttpStatus.SERVICE_UNAVAILABLE,
+                "Service momentanément indisponible, réessayez dans quelques secondes.");
+    }
 }

@@ -1,6 +1,7 @@
 package georisk.propertyservice.service.interfaces;
 
 import georisk.propertyservice.domain.entities.Proprietaire;
+import georisk.propertyservice.domain.entities.Propriete;
 
 import java.util.List;
 
