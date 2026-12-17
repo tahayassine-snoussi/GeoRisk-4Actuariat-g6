@@ -212,6 +212,18 @@
                 <mat-icon>edit</mat-icon>
                 Modifier
               </button>
+              @if (p.statut === 'ENREGISTREE') {
+                <button
+                  mat-flat-button
+                  type="button"
+                  class="quote-btn"
+                  [disabled]="quoting() === p.idPropriete"
+                  (click)="requestQuote(p)"
+                >
+                  <mat-icon>request_quote</mat-icon>
+                  {{ quoting() === p.idPropriete ? 'Demande…' : 'Demander le devis' }}
+                </button>
+              }
               <span
                 [matTooltip]="p.quoteId !== null ? 'Suppression impossible : un devis est lié à ce logement' : 'Supprimer'"
               >
