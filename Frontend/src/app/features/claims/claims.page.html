@@ -1,0 +1,256 @@
+<app-page-header
+  eyebrow="Mes sinistres"
+  title="Mes sinistres"
+  subtitle="Déclarez un dégât et suivez son traitement : vérification du contrat, expertise, décision et indemnisation."
+>
+  <button mat-flat-button class="gr-btn-accent" type="button" (click)="declare()">
+    <mat-icon>add_alert</mat-icon>
+    Déclarer un sinistre
+  </button>
+</app-page-header>
+
+<!-- ===== Summary ===== -->
+<ul class="stats" aria-label="Résumé de vos sinistres">
+  <li class="stat" style="--i: 0">
+    <span class="stat__icon stat__icon--navy"><mat-icon>flood</mat-icon></span>
+    <span class="stat__value">{{ stats().count }}</span>
+    <span class="stat__label">{{ stats().count > 1 ? 'Sinistres' : 'Sinistre' }}</span>
+  </li>
+  <li class="stat" style="--i: 1">
+    <span class="stat__icon stat__icon--teal"><mat-icon>pending_actions</mat-icon></span>
+    <span class="stat__value">{{ stats().open }}</span>
+    <span class="stat__label">En cours de traitement</span>
+  </li>
+  <li class="stat" style="--i: 2">
+    <span class="stat__icon stat__icon--orange"><mat-icon>construction</mat-icon></span>
+    <span class="stat__value">{{ stats().estimated | number: '1.0-0' }}<small>TND</small></span>
+    <span class="stat__label">Dommages estimés</span>
+  </li>
+  <li class="stat" style="--i: 3">
+    <span class="stat__icon stat__icon--green"><mat-icon>payments</mat-icon></span>
+    <span class="stat__value">{{ stats().paid | number: '1.0-0' }}<small>TND</small></span>
+    <span class="stat__label">Indemnisé</span>
+  </li>
+</ul>
+
+<!-- ===== Toolbar ===== -->
+<section class="toolbar" aria-label="Recherche et filtres">
+  <div class="toolbar__top toolbar__top--claims">
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <span class="visually-hidden">Rechercher un sinistre</span>
+      <input
+        type="search"
+        placeholder="Rechercher un numéro, un contrat, une zone…"
+        [value]="query()"
+        (input)="onSearch($event)"
+        autocomplete="off"
+      />
+      @if (query()) {
+        <button
+          type="button"
+          class="search__clear"
+          aria-label="Effacer la recherche"
+          (click)="query.set('')"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </label>
+
+    <label class="select">
+      <span class="select__label">Trier par</span>
+      <select [value]="sort()" (change)="onSort($event)">
+        @for (s of sortOptions; track s.value) {
+          <option [value]="s.value">{{ s.label }}</option>
+        }
+      </select>
+    </label>
+
+    <div class="layout" role="group" aria-label="Affichage">
+      <button
+        type="button"
+        [class.active]="layout() === 'grid'"
+        [attr.aria-pressed]="layout() === 'grid'"
+        matTooltip="Affichage en cartes"
+        (click)="layout.set('grid')"
+      >
+        <mat-icon>grid_view</mat-icon>
+      </button>
+      <button
+        type="button"
+        [class.active]="layout() === 'list'"
+        [attr.aria-pressed]="layout() === 'list'"
+        matTooltip="Affichage en liste"
+        (click)="layout.set('list')"
+      >
+        <mat-icon>view_list</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <div class="chips" role="group" aria-label="Filtrer par état">
+    @for (f of groupFilters; track f.value) {
+      <button
+        type="button"
+        class="chip"
+        [class.active]="group() === f.value"
+        [attr.aria-pressed]="group() === f.value"
+        (click)="group.set(f.value)"
+      >
+        {{ f.label }}
+        <span class="chip__count">{{ counts()[f.value] }}</span>
+      </button>
+    }
+  </div>
+</section>
+
+<!-- ===== Content ===== -->
+@if (loading()) {
+  <ul class="grid" aria-busy="true" aria-label="Chargement des sinistres">
+    @for (n of skeletons; track n) {
+      <li class="skeleton" [style.animation-delay.ms]="n * 60">
+        <span class="sk sk--icon"></span>
+        <span class="sk sk--title"></span>
+        <span class="sk sk--line"></span>
+        <span class="sk sk--line sk--short"></span>
+        <span class="sk sk--value"></span>
+      </li>
+    }
+  </ul>
+} @else if (loadError()) {
+  <section class="state" role="alert">
+    <span class="state__icon state__icon--danger"><mat-icon>cloud_off</mat-icon></span>
+    <h2>Impossible de charger vos sinistres</h2>
+    <p class="gr-muted">
+      Vérifiez votre connexion et que les services sont démarrés, puis réessayez.
+    </p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="load()">
+      <mat-icon>refresh</mat-icon>
+      Réessayer
+    </button>
+  </section>
+} @else if (items().length === 0) {
+  <section class="state">
+    <span class="state__icon"><mat-icon>water_drop</mat-icon></span>
+    <h2>Aucun sinistre déclaré</h2>
+    <p class="gr-muted">
+      En cas de dégât des eaux ou d'inondation, déclarez-le ici : nous vérifions votre contrat et
+      vous suivez chaque étape jusqu'à l'indemnisation.
+    </p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="declare()">
+      <mat-icon>add_alert</mat-icon>
+      Déclarer un sinistre
+    </button>
+  </section>
+} @else {
+  <p class="result-count" aria-live="polite">
+    @if (hasFilters()) {
+      <strong>{{ visible().length }}</strong> résultat{{ visible().length > 1 ? 's' : '' }} sur
+      {{ items().length }}
+      <button type="button" class="link" (click)="resetFilters()">Effacer les filtres</button>
+    } @else {
+      <strong>{{ items().length }}</strong> sinistre{{ items().length > 1 ? 's' : '' }}
+    }
+  </p>
+
+  @if (visible().length === 0) {
+    <section class="state state--compact">
+      <span class="state__icon"><mat-icon>search_off</mat-icon></span>
+      <h2>Aucun sinistre ne correspond</h2>
+      <p class="gr-muted">Essayez un autre mot-clé ou retirez un filtre.</p>
+      <button mat-stroked-button type="button" (click)="resetFilters()">Effacer les filtres</button>
+    </section>
+  } @else {
+    <ul class="grid" [class.grid--list]="layout() === 'list'">
+      @for (c of visible(); track c.id; let i = $index) {
+        <li class="item" [style.animation-delay.ms]="(i % 9) * 55">
+          <article class="card" [attr.data-tone]="statusMeta[c.status].tone">
+            <header class="card__top">
+              <span class="card__icon" [attr.data-origin]="c.origin">
+                <mat-icon>{{ originMeta[c.origin].icon }}</mat-icon>
+              </span>
+              <span class="badge" [attr.data-tone]="statusMeta[c.status].tone">
+                <mat-icon>{{ statusMeta[c.status].icon }}</mat-icon>
+                {{ statusMeta[c.status].label }}
+              </span>
+            </header>
+
+            <div class="card__body">
+              <p class="card__type">{{ originMeta[c.origin].label }}</p>
+              <h3 class="card__title">{{ c.claimNumber }}</h3>
+              <p class="card__city">
+                <mat-icon>event</mat-icon>Survenu le {{ c.incidentDate | date: 'd MMMM y' }}
+              </p>
+
+              <ul class="facts">
+                <li><mat-icon>contract</mat-icon>Contrat n° {{ c.policyId }}</li>
+                @if (c.zoneId) {
+                  <li><mat-icon>map</mat-icon>{{ c.zoneId }}</li>
+                }
+                @if (c.expertise) {
+                  <li><mat-icon>engineering</mat-icon>Expertisé</li>
+                }
+              </ul>
+
+              @let step = stepOf(c.status);
+              <ol class="progress" [attr.aria-label]="'Étape : ' + steps[step.index]">
+                @for (s of steps; track s; let k = $index) {
+                  <li
+                    [class.done]="k < step.index || (k === step.index && !step.failed)"
+                    [class.current]="k === step.index"
+                    [class.failed]="k === step.index && step.failed"
+                    [matTooltip]="s"
+                  ></li>
+                }
+              </ol>
+            </div>
+
+            <div class="card__value">
+              @if (c.paidAmount !== null) {
+                <span class="card__value-label">Indemnisé</span>
+                <strong>{{ c.paidAmount | number: '1.0-0' }} <small>TND</small></strong>
+              } @else if (c.approvedAmount !== null) {
+                <span class="card__value-label">Montant accordé</span>
+                <strong>{{ c.approvedAmount | number: '1.0-0' }} <small>TND</small></strong>
+              } @else {
+                <span class="card__value-label">Dommages estimés</span>
+                <strong>{{ c.estimatedDamage | number: '1.0-0' }} <small>TND</small></strong>
+              }
+            </div>
+
+            @if (c.status === 'REJECTED' && c.rejectionReason) {
+              <p class="zone zone--danger"><mat-icon>info</mat-icon>{{ c.rejectionReason }}</p>
+            } @else if (c.status === 'PENDING_CHECK') {
+              <p class="zone zone--warning">
+                <mat-icon>hourglass_top</mat-icon>Vérification du contrat en cours
+              </p>
+            } @else {
+              <p class="zone">
+                <mat-icon>shield</mat-icon>
+                Plafond {{ c.coverageLimit | number: '1.0-0' }} TND · franchise
+                {{ c.deductible | number: '1.0-0' }} TND
+              </p>
+            }
+
+            <footer class="card__actions">
+              <button mat-stroked-button type="button" (click)="open(c)">
+                <mat-icon>visibility</mat-icon>
+                Voir le détail
+              </button>
+            </footer>
+          </article>
+        </li>
+      }
+
+      @if (!hasFilters() && layout() === 'grid') {
+        <li class="item item--add" [style.animation-delay.ms]="(visible().length % 9) * 55">
+          <button type="button" class="add-tile" (click)="declare()">
+            <span class="add-tile__plus"><mat-icon>add</mat-icon></span>
+            <span>Déclarer un sinistre</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+}

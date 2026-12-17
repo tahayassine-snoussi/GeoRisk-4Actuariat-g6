@@ -178,6 +178,10 @@ public class ClaimServiceImpl implements IClaimService {
         CoverageDto coverage = policyClient.getCoverage(claim.getPolicyId());
         return new ClaimDetailsResponse(claim, coverage);
     }
+    @Override
+    public List<Claim> retrieveClaimsByProprietaire(Long proprietaireId) {
+        return claimRepository.findByProprietaireIdOrderByIdDesc(proprietaireId);
+    }
 
     // ------------------------------------------------------------------
     // Repli PENDING_CHECK : revérification par la tâche planifiée

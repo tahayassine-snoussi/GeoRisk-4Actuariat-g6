@@ -1,0 +1,163 @@
+@let c = claim();
+@let meta = statusMeta[c.status];
+
+<h2 mat-dialog-title class="title">
+  <span class="title__icon"
+  ><mat-icon>{{ originMeta[c.origin].icon }}</mat-icon></span
+  >
+  <span>
+    Sinistre {{ c.claimNumber }}
+    <small
+    >{{ originMeta[c.origin].label }} · survenu le {{ c.incidentDate | date: 'd MMMM y' }}</small
+    >
+  </span>
+</h2>
+
+<mat-dialog-content class="content">
+  <div class="detail">
+    <!-- ===== Status + life cycle ===== -->
+    <section class="status">
+      <span class="badge" [attr.data-tone]="meta.tone">
+        <mat-icon>{{ meta.icon }}</mat-icon>
+        {{ meta.label }}
+      </span>
+
+      <ol class="timeline">
+        @for (s of steps; track s; let k = $index) {
+          <li
+            [class.done]="k < step().index || (k === step().index && !step().failed)"
+            [class.current]="k === step().index"
+            [class.failed]="k === step().index && step().failed"
+          >
+            <span class="timeline__dot">
+              <mat-icon>{{ k === step().index && step().failed ? 'close' : 'check' }}</mat-icon>
+            </span>
+            <span class="timeline__label">{{ s }}</span>
+          </li>
+        }
+      </ol>
+    </section>
+
+    @if (c.status === 'PENDING_CHECK') {
+      <div class="zone zone--warn">
+        <mat-icon>hourglass_top</mat-icon>
+        <div>
+          <strong>Vérification du contrat en attente</strong>
+          <span
+          >Le service des contrats ne répondait pas : la vérification sera refaite
+            automatiquement.</span
+          >
+        </div>
+      </div>
+    }
+    @if (c.status === 'REJECTED' && c.rejectionReason) {
+      <div class="zone zone--error">
+        <mat-icon>cancel</mat-icon>
+        <div>
+          <strong>Motif du refus</strong>
+          <span>{{ c.rejectionReason }}</span>
+        </div>
+      </div>
+    }
+
+    <!-- ===== Facts ===== -->
+    <section>
+      <h3 class="section-title"><mat-icon>description</mat-icon> Informations</h3>
+      <dl class="facts-grid">
+        <div>
+          <dt>Contrat</dt>
+          <dd>n° {{ c.policyId }}</dd>
+        </div>
+        <div>
+          <dt>Zone</dt>
+          <dd>{{ c.zoneId || '—' }}</dd>
+        </div>
+        <div>
+          <dt>Date du sinistre</dt>
+          <dd>{{ c.incidentDate | date: 'd MMM y' }}</dd>
+        </div>
+        @if (c.alertId) {
+          <div>
+            <dt>Alerte</dt>
+            <dd>{{ c.alertId }}</dd>
+          </div>
+        }
+        <div>
+          <dt>Plafond</dt>
+          <dd>
+            {{ c.coverageLimit !== null ? (c.coverageLimit | number: '1.0-0') + ' TND' : '—' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Franchise</dt>
+          <dd>{{ c.deductible !== null ? (c.deductible | number: '1.0-0') + ' TND' : '—' }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- ===== Amounts ===== -->
+    <section>
+      <h3 class="section-title"><mat-icon>payments</mat-icon> Montants</h3>
+      <ul class="amounts">
+        <li>
+          <span>Dommages estimés</span>
+          <strong>{{ c.estimatedDamage | number: '1.0-0' }} <small>TND</small></strong>
+        </li>
+        <li [class.empty]="c.approvedAmount === null">
+          <span>Montant accordé</span>
+          @if (c.approvedAmount !== null) {
+            <strong>{{ c.approvedAmount | number: '1.0-0' }} <small>TND</small></strong>
+          } @else {
+            <strong>—</strong>
+          }
+        </li>
+        <li [class.empty]="c.paidAmount === null" [class.paid]="c.paidAmount !== null">
+          <span>Indemnisé{{ c.paidAt ? ' le ' + (c.paidAt | date: 'd MMM y') : '' }}</span>
+          @if (c.paidAmount !== null) {
+            <strong>{{ c.paidAmount | number: '1.0-0' }} <small>TND</small></strong>
+          } @else {
+            <strong>—</strong>
+          }
+        </li>
+      </ul>
+    </section>
+
+    <!-- ===== Expertise ===== -->
+    <section>
+      <h3 class="section-title"><mat-icon>engineering</mat-icon> Expertise</h3>
+      @if (c.expertise; as e) {
+        <dl class="facts-grid">
+          <div>
+            <dt>Expert</dt>
+            <dd>{{ e.expertId || '—' }}</dd>
+          </div>
+          <div>
+            <dt>Visite</dt>
+            <dd>{{ e.visitDate ? (e.visitDate | date: 'd MMM y') : '—' }}</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>{{ causeLabel[e.cause] }}</dd>
+          </div>
+          <div>
+            <dt>Dommages évalués</dt>
+            <dd>
+              {{ e.assessedDamage !== null ? (e.assessedDamage | number: '1.0-0') + ' TND' : '—' }}
+            </dd>
+          </div>
+        </dl>
+        @if (e.findings) {
+          <blockquote class="findings">{{ e.findings }}</blockquote>
+        }
+      } @else {
+        <p class="gr-muted empty-text">
+          Aucune expertise pour le moment. Un expert vous contactera si une visite est nécessaire.
+        </p>
+      }
+    </section>
+  </div>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="actions">
+  <button mat-flat-button class="gr-btn-accent" type="button" mat-dialog-close>Fermer</button>
+</mat-dialog-actions>
