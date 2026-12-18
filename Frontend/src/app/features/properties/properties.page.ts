@@ -5,6 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { PropertyApi } from '@core/api/property.api';
+import { isDegraded } from '@core/interceptors/http.interceptors';
 import { Propriete, StatutPropriete, TypeLogement } from '@core/models';
 import { NotifyService } from '@core/notifications/notify.service';
 import { PageHeader } from '@shared/ui/page-header/page-header';
@@ -177,8 +178,15 @@ export class PropertiesPage {
       error: (e) => {
         this.quoting.set(null);
         this.notify.error(httpMessage(e, 'Impossible de demander le devis pour le moment.'));
+        // The gateway cut the call but MS1 may still have obtained the quote: show the real state.
+        if (isDegraded(e)) this.refresh();
       },
     });
+  }
+
+  /** Reloads the list without the loading skeletons (keeps the current cards on failure). */
+  private refresh(): void {
+    this.api.list().subscribe({ next: (list) => this.items.set(list) });
   }
 
   private openForm(propriete: Propriete | null): void {
