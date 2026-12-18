@@ -1,6 +1,7 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { timeout } from 'rxjs';
+import { SILENT_ERRORS } from '../interceptors/http.interceptors';
 import { COVERED_ZONES, CoveredZone } from './tunisia-zones';
 
 /** Shape returned by MS5 (risk-engine-service) GET /zones : snake_case. */
@@ -26,22 +27,27 @@ export class ZonesStore {
 
   load(): void {
     if (this.loaded) return;
-    this.http.get<ZoneOutDto[]>('/api/zones').pipe(timeout(3000)).subscribe({
-      next: (list) => {
-        if (!Array.isArray(list) || !list.length) return; // fallback message or empty: keep the backup
-        this.zones.set(
-          list.map((z) => ({
-            id: z.id,
-            name: z.name,
-            lat: z.center_lat,
-            lon: z.center_lon,
-            altitudeM: z.altitude_m,
-          })),
-        );
-        this.source.set('ms5');
-        this.loaded = true;
-      },
-      error: () => this.source.set('backup'), // MS5 down, 503 from the gateway, or timeout
-    });
+    // Silent: if MS5 is down the map keeps the backup list, no "unavailable" toast needed.
+    const context = new HttpContext().set(SILENT_ERRORS, true);
+    this.http
+      .get<ZoneOutDto[]>('/api/zones', { context })
+      .pipe(timeout(3000))
+      .subscribe({
+        next: (list) => {
+          if (!Array.isArray(list) || !list.length) return; // fallback message or empty: keep the backup
+          this.zones.set(
+            list.map((z) => ({
+              id: z.id,
+              name: z.name,
+              lat: z.center_lat,
+              lon: z.center_lon,
+              altitudeM: z.altitude_m,
+            })),
+          );
+          this.source.set('ms5');
+          this.loaded = true;
+        },
+        error: () => this.source.set('backup'), // MS5 down, 503 from the gateway, or timeout
+      });
   }
 }
