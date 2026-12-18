@@ -16,6 +16,7 @@ import tn.esprit.georisk.pricingservice.service.interfaces.IZoneScoreProvider;
 import tn.esprit.georisk.pricingservice.web.dto.QuoteRequest;
 import tn.esprit.georisk.pricingservice.web.dto.internal.DemandeDevisDto;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -101,9 +102,11 @@ public class QuoteServiceImpl implements IQuoteService {
     }
     @Override
     public Quote createFromDemande(DemandeDevisDto d) {
+        BigDecimal franchise = d.franchise() != null ? d.franchise() : pricing.standardDeductible();
+        premiumCalculator.verifier(d.valeur(), d.type(), franchise);                // 400 avant d'appeler MS5
         ZoneRiskCache zone = zoneScoreProvider.currentZone(d.zoneId());            // S3 : MS5, sinon cache
         IPremiumCalculator.Premium prime = premiumCalculator.calculerPrime(
-                d.valeur(), zone.getScore(), d.type(), d.etage(), d.anneeConstruction());
+                d.valeur(), zone.getScore(), d.type(), d.etage(), d.anneeConstruction(), franchise);
 
         Quote quote = new Quote();
         quote.setProprieteId(d.proprieteId());
@@ -114,7 +117,7 @@ public class QuoteServiceImpl implements IQuoteService {
         quote.setZone(zone);
         quote.setZoneScore(zone.getScore());                                       // score figé
         quote.setInsuredValue(d.valeur());
-        quote.setDeductible(d.franchise() != null ? d.franchise() : pricing.standardDeductible());
+        quote.setDeductible(franchise);
         quote.setPurePremium(prime.pure());
         quote.setAnnualPremium(prime.annual());
         quote.setStatus(QuoteStatus.VALID);
@@ -140,5 +143,25 @@ public class QuoteServiceImpl implements IQuoteService {
         valid.forEach(q -> q.setStatus(QuoteStatus.EXPIRED));
         repository.saveAll(valid);
         return valid.size();
+    }
+    /** S5 : MS2 change la franchise -> même devis, prime recalculée avec le score figé (pas d'appel à MS5). */
+    @Override
+    public Quote reprice(Long id, BigDecimal franchise) {
+        Quote quote = getById(id);                                           // 404
+        if (quote.getStatus() != QuoteStatus.VALID) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le devis " + id + " ne peut plus être recalculé (" + quote.getStatus() + ")");
+        }
+        if (quote.getType() == null) {                                       // devis créé avant S2
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le devis " + id + " n'a pas les caractéristiques du logement : impossible de le recalculer");
+        }
+        IPremiumCalculator.Premium prime = premiumCalculator.calculerPrime(
+                quote.getInsuredValue(), quote.getZoneScore(), quote.getType(),
+                quote.getEtage(), quote.getAnneeConstruction(), franchise);   // 400 si franchise invalide
+        quote.setDeductible(franchise);
+        quote.setPurePremium(prime.pure());
+        quote.setAnnualPremium(prime.annual());
+        return repository.save(quote);                                       // même id, même validité
     }
 }

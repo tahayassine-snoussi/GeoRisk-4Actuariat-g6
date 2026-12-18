@@ -21,5 +21,6 @@ public record PricingProperties(
         BigDecimal standardBuildingCoef,
         BigDecimal recentBuildingCoef,
         BigDecimal standardDeductible,
-        BigDecimal deductibleCoef
+        Map<Integer, BigDecimal> deductibleCoef,   // palier de franchise (TND) -> C_franchise
+        BigDecimal maxDeductibleRate               // franchise <= 5 % de la valeur assurée
 ) {}

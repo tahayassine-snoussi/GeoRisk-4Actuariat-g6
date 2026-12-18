@@ -4,6 +4,7 @@ import tn.esprit.georisk.pricingservice.domain.entities.Quote;
 import tn.esprit.georisk.pricingservice.web.dto.QuoteRequest;
 import tn.esprit.georisk.pricingservice.web.dto.internal.DemandeDevisDto;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface IQuoteService {
@@ -22,4 +23,6 @@ public interface IQuoteService {
 
     // asynchrone : logement supprimé dans MS1 -> ses devis VALID passent à EXPIRED
     int expireForPropriete(Long proprieteId);
+    // S5 : recalcul de la prime quand MS2 change la franchise
+    Quote reprice(Long id, BigDecimal franchise);
 }

@@ -10,10 +10,10 @@ import java.time.LocalDate;
 public record DevisDto(
         Long id, Long proprieteId, String zoneId, int zoneScore,
         BigDecimal purePremium, BigDecimal annualPremium,
-        QuoteStatus status, LocalDate validUntil
+        QuoteStatus status, LocalDate validUntil, BigDecimal deductible
 ) {
     public static DevisDto from(Quote q) {
         return new DevisDto(q.getId(), q.getProprieteId(), q.getZone().getZoneId(), q.getZoneScore(),
-                q.getPurePremium(), q.getAnnualPremium(), q.getStatus(), q.getValidUntil());
+                q.getPurePremium(), q.getAnnualPremium(), q.getStatus(), q.getValidUntil(), q.getDeductible());
     }
 }
