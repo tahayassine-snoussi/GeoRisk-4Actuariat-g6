@@ -125,9 +125,10 @@ export class MockPropertyApi extends PropertyApi {
   remove(id: number): Observable<void> {
     const existing = this.store.find((p) => p.idPropriete === id);
     if (!existing) return this.respond.fail('Propriété introuvable', 404);
-    if (existing.quoteId !== null) {
+    // Même règle que MS1 : seul un logement assuré (devis ACCEPTED, lié à une police) est protégé.
+    if (existing.statut === 'ASSUREE') {
       return this.respond.fail(
-        `La propriété ${id} est liée au devis ${existing.quoteId} : suppression interdite`,
+        `La propriété ${id} est assurée (devis ${existing.quoteId}) : suppression interdite`,
         409,
       );
     }

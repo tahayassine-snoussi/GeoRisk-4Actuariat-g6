@@ -1,12 +1,34 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, switchMap, throwError } from 'rxjs';
+import { catchError, map, switchMap, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { GATEWAY_PREFIXES } from '../config/api-routes';
 import { APP_CONFIG } from '../config/app-config';
 import { NotifyService } from '../notifications/notify.service';
 
 const isGatewayCall = (url: string) => GATEWAY_PREFIXES.some((p) => url.startsWith(p));
+
+/** Body sent by the gateway's FallbackController (HTTP 200) when its circuit breaker or time limit cuts a call. */
+interface GatewayFallbackBody {
+  degraded: true;
+  service: string;
+  message?: string;
+}
+
+const isFallbackBody = (body: unknown): body is GatewayFallbackBody =>
+  typeof body === 'object' &&
+  body !== null &&
+  (body as { degraded?: unknown }).degraded === true &&
+  typeof (body as { service?: unknown }).service === 'string';
+
+const DEGRADED_MESSAGE =
+  "Le serveur a mis trop de temps à répondre. L'opération a peut-être quand même abouti : " +
+  'rechargez la page avant de réessayer.';
+
+/** True for the error the errorInterceptor builds from a gateway fallback answer. */
+export function isDegraded(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && isFallbackBody(error.error);
+}
 
 /**
  * 1. Adds `Authorization: Bearer <token>` to every gateway call when a session exists.
@@ -36,6 +58,21 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const notify = inject(NotifyService);
   return next(req).pipe(
+    // The gateway's fallback answers 200, but it is not the requested data: the call was cut
+    // (service down, or slower than the gateway's time limit, while the service may still finish).
+    // Turn it into a 503 so callers never treat { degraded: true } as a real result.
+    map((event) => {
+      if (event instanceof HttpResponse && isFallbackBody(event.body)) {
+        throw new HttpErrorResponse({
+          status: 503,
+          statusText: 'Gateway fallback',
+          url: event.url ?? req.url,
+          headers: event.headers,
+          error: { ...event.body, message: DEGRADED_MESSAGE },
+        });
+      }
+      return event;
+    }),
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse) {
         if (error.status === 401 && auth.isAuthenticated()) {
@@ -44,10 +81,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         } else if (error.status === 0 && isGatewayCall(req.url)) {
           notify.error('Le serveur est injoignable. Vérifiez la gateway (port 8086).');
         } else if (error.status === 503) {
-          notify.error('Service momentanément indisponible. Réessayez dans un instant.');
+          notify.error(
+            isDegraded(error)
+              ? DEGRADED_MESSAGE
+              : 'Service momentanément indisponible. Réessayez dans un instant.',
+          );
         }
-        // TODO(gateway): the FallbackController answers 200 with { degraded: true };
-        // detect it here once the response format is final.
       }
       return throwError(() => error);
     }),
