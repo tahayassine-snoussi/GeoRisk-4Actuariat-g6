@@ -8,6 +8,6 @@ public interface IZoneRiskCacheService {
     List<ZoneRiskCache> getAll();
     ZoneRiskCache getById(String zoneId);
     ZoneRiskCache create(ZoneRiskCache cache);
-    ZoneRiskCache update(String zoneId, int score);
+    ZoneRiskCache update(String zoneId, Integer score);
     void delete(String zoneId);
 }

@@ -43,7 +43,7 @@ public class ZoneRiskCacheServiceImpl implements IZoneRiskCacheService {
     }
 
     @Override
-    public ZoneRiskCache update(String zoneId, int score) {
+    public ZoneRiskCache update(String zoneId, Integer score) {
         ZoneRiskCache cache = getById(zoneId);        // 404 si absente
         checkScore(score);
         cache.setScore(score);
@@ -61,10 +61,10 @@ public class ZoneRiskCacheServiceImpl implements IZoneRiskCacheService {
         repository.deleteById(zoneId);
     }
 
-    private void checkScore(int score) {
-        if (score < 0 || score > 100) {
+    private void checkScore(Integer score) {
+        if (score == null || score < 0 || score > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le score doit être entre 0 et 100");
+                    "Le score est obligatoire et doit être entre 0 et 100");
         }
     }
 }

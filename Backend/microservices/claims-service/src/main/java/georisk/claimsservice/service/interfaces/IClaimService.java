@@ -14,6 +14,8 @@ public interface IClaimService {
 
     Claim retrieveClaim(Long id);
 
+    List<Claim> retrieveClaimsByProprietaire(Long proprietaireId);
+
     Claim addClaim(Claim claim);
 
     Claim updateClaim(Long id, Claim claim);

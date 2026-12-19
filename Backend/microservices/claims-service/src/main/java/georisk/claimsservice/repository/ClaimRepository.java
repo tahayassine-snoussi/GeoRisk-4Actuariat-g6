@@ -16,4 +16,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
     // utilisé par la tâche planifiée : sinistres en attente de vérification
     List<Claim> findByStatus(ClaimStatus status);
+
+    // sinistres d'un propriétaire, du plus récent au plus ancien (page "Mes sinistres")
+    List<Claim> findByProprietaireIdOrderByIdDesc(Long proprietaireId);
 }

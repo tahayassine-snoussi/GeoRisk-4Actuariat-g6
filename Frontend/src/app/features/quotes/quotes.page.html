@@ -1,0 +1,188 @@
+<app-page-header
+  eyebrow="Tarification"
+  title="Mes devis"
+  subtitle="Les primes calculées pour vos logements à partir du score de risque inondation de leur zone."
+/>
+
+@if (loading()) {
+  <ul class="grid" aria-busy="true" aria-label="Chargement des devis">
+    @for (n of skeletons; track n) {
+      <li class="skeleton"></li>
+    }
+  </ul>
+} @else if (error(); as message) {
+  <section class="state state--error" role="alert">
+    <mat-icon aria-hidden="true">cloud_off</mat-icon>
+    <h2>Devis indisponibles</h2>
+    <p>{{ message }}</p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="load()">
+      <mat-icon>refresh</mat-icon>
+      Réessayer
+    </button>
+  </section>
+} @else if (groups().length === 0) {
+  <section class="state">
+    <mat-icon aria-hidden="true">add_home</mat-icon>
+    <h2>Aucun logement pour l'instant</h2>
+    <p>
+      Un devis est toujours lié à un logement. Ajoutez d'abord votre logement : sa zone de risque
+      est attribuée automatiquement.
+    </p>
+    <a mat-flat-button class="gr-btn-accent" routerLink="/espace/proprietes">
+      <mat-icon>home_work</mat-icon>
+      Mes propriétés
+    </a>
+  </section>
+} @else {
+  <!-- ===== Summary ===== -->
+  <ul class="stats" aria-label="Résumé de vos devis">
+    <li class="stat">
+      <span class="stat__icon stat__icon--navy"><mat-icon>request_quote</mat-icon></span>
+      <span class="stat__value">{{ stats().total }}</span>
+      <span class="stat__label">Devis au total</span>
+    </li>
+    <li class="stat">
+      <span class="stat__icon stat__icon--teal"><mat-icon>schedule</mat-icon></span>
+      <span class="stat__value">{{ stats().valid }}</span>
+      <span class="stat__label">{{ stats().valid > 1 ? 'Devis valides' : 'Devis valide' }}</span>
+    </li>
+    <li class="stat">
+      <span class="stat__icon stat__icon--orange"><mat-icon>payments</mat-icon></span>
+      <span class="stat__value"
+        >{{ stats().validPremium | number: '1.0-0' }}<small>TND</small></span
+      >
+      <span class="stat__label">Primes annuelles proposées</span>
+    </li>
+    <li class="stat">
+      <span class="stat__icon stat__icon--green"><mat-icon>verified</mat-icon></span>
+      <span class="stat__value">{{ stats().accepted }}</span>
+      <span class="stat__label">{{
+        stats().accepted > 1 ? 'Devis acceptés' : 'Devis accepté'
+      }}</span>
+    </li>
+  </ul>
+
+  <!-- ===== Status filter ===== -->
+  <div class="chips" role="group" aria-label="Filtrer par statut">
+    @for (f of filters; track f.value) {
+      <button
+        type="button"
+        class="chip"
+        [class.active]="status() === f.value"
+        [attr.aria-pressed]="status() === f.value"
+        (click)="status.set(f.value)"
+      >
+        {{ f.label }}
+        <span class="chip__count">{{ counts()[f.value] }}</span>
+      </button>
+    }
+  </div>
+
+  @if (visibleGroups().length === 0) {
+    <section class="state">
+      <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+      <h2>Aucun devis avec ce statut</h2>
+      <button mat-stroked-button type="button" (click)="status.set('ALL')">
+        Voir tous les devis
+      </button>
+    </section>
+  }
+
+  <!-- ===== One section per property ===== -->
+  @for (group of visibleGroups(); track group.propriete.idPropriete) {
+    <section class="property" [attr.aria-labelledby]="'prop-' + group.propriete.idPropriete">
+      <header class="property__head">
+        <mat-icon aria-hidden="true">home</mat-icon>
+        <div>
+          <h2 [id]="'prop-' + group.propriete.idPropriete">{{ group.propriete.adresse }}</h2>
+          <p class="gr-muted">
+            {{ group.propriete.ville }}
+            @if (group.propriete.zoneId) {
+              · Zone {{ zoneLabel(group.propriete.zoneId) }}
+            }
+          </p>
+        </div>
+        <span class="property__count">{{ group.quotes.length }} devis</span>
+      </header>
+
+      @if (group.quotes.length === 0) {
+        <p class="property__empty gr-muted">
+          Aucun devis pour ce logement. La demande de devis en ligne arrive bientôt.
+        </p>
+      } @else {
+        <ul class="grid">
+          @for (quote of group.quotes; track quote.id) {
+            <li class="card">
+              <div class="card__top">
+                <span class="gr-muted card__ref">Devis n° {{ quote.id }}</span>
+                <span class="badge badge--{{ statusMeta[quote.status].tone }}">
+                  <mat-icon aria-hidden="true">{{ statusMeta[quote.status].icon }}</mat-icon>
+                  {{ statusMeta[quote.status].label }}
+                </span>
+              </div>
+
+              <p class="card__premium">
+                {{ quote.annualPremium | tnd }}
+                <small>/ an</small>
+              </p>
+
+              <dl class="card__facts">
+                <div>
+                  <dt>Valeur assurée</dt>
+                  <dd>{{ quote.insuredValue | tnd }}</dd>
+                </div>
+                <div>
+                  <dt>Franchise</dt>
+                  <dd>{{ quote.deductible | tnd }}</dd>
+                </div>
+              </dl>
+
+              <div class="gauge gauge--{{ scoreLevel(quote.zoneScore) }}">
+                <div class="gauge__head">
+                  <span>{{ scoreLabel[scoreLevel(quote.zoneScore)] }}</span>
+                  <strong>{{ quote.zoneScore }} / 100</strong>
+                </div>
+                <div
+                  class="gauge__track"
+                  role="meter"
+                  aria-label="Score de risque de la zone"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  [attr.aria-valuenow]="quote.zoneScore"
+                >
+                  <div class="gauge__fill" [style.width.%]="quote.zoneScore"></div>
+                </div>
+              </div>
+
+              <p class="card__validity gr-muted">
+                @switch (quote.status) {
+                  @case ('VALID') {
+                    @let left = daysLeft(quote.validUntil);
+                    @if (left >= 0) {
+                      Valable jusqu'au {{ quote.validUntil | date: 'longDate' }} ({{
+                        left === 0 ? 'dernier jour' : left + ' j restants'
+                      }})
+                    } @else {
+                      Date de validité dépassée ({{ quote.validUntil | date: 'longDate' }})
+                    }
+                  }
+                  @case ('ACCEPTED') {
+                    Contrat émis à partir de ce devis
+                  }
+                  @default {
+                    Expiré le {{ quote.validUntil | date: 'longDate' }}
+                  }
+                }
+              </p>
+
+              <a mat-stroked-button class="card__link" [routerLink]="[quote.id]">
+                Voir le détail
+                <mat-icon iconPositionEnd>arrow_forward</mat-icon>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+}

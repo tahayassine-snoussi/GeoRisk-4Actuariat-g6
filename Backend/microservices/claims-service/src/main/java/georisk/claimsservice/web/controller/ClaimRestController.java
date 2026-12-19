@@ -32,6 +32,12 @@ public class ClaimRestController {
         return claimService.retrieveClaim(id);
     }
 
+    // Sinistres d'un propriétaire (page "Mes sinistres" du frontend)
+    @GetMapping("/proprietaire/{proprietaireId}")
+    public List<Claim> getClaimsByProprietaire(@PathVariable Long proprietaireId) {
+        return claimService.retrieveClaimsByProprietaire(proprietaireId);
+    }
+
     // Déclarer un sinistre (règles métier + appel S6 vers policy-service)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

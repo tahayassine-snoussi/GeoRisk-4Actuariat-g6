@@ -43,6 +43,8 @@ const TUNISIA_VIEW = L.latLngBounds([30.4, 7.6], [37.5, 11.6]);
  *  - shows the zones covered by GeoRisk with their coverage radius,
  *  - lets the user click (or drag the pin) to choose a location,
  *  - `readonly` turns it into a display map (dashboard) that can show the user's properties.
+ *
+ * The zones come from the `zones` input (live list from MS5); without it, the static backup list is used.
  */
 @Component({
   selector: 'app-location-picker',
@@ -64,7 +66,7 @@ const TUNISIA_VIEW = L.latLngBounds([30.4, 7.6], [37.5, 11.6]);
 
     @if (showChips()) {
       <div class="gr-map__chips" role="group" aria-label="Aller à une zone couverte">
-        @for (z of zones; track z.id) {
+        @for (z of zones(); track z.id) {
           <button type="button" class="gr-map__chip" (click)="flyTo(z)">
             <b>{{ z.id }}</b> {{ z.name }}
           </button>
@@ -84,10 +86,11 @@ export class LocationPicker implements AfterViewInit, OnDestroy {
   readonly showChips = input(true);
   readonly height = input('340px');
   readonly ariaLabel = input('Carte de la Tunisie');
+  /** Zones to draw: live list from MS5, or the static backup by default. */
+  readonly zones = input<readonly CoveredZone[]>(COVERED_ZONES);
 
   readonly picked = output<MapPoint>();
 
-  protected readonly zones = COVERED_ZONES;
   protected readonly locating = signal(false);
   protected readonly hint = signal('');
 
@@ -96,6 +99,7 @@ export class LocationPicker implements AfterViewInit, OnDestroy {
   private map?: L.Map;
   private marker?: L.Marker;
   private pinLayer?: L.LayerGroup;
+  private zoneLayer?: L.LayerGroup;
   private resizeObserver?: ResizeObserver;
   private placed = false;
 
@@ -109,6 +113,11 @@ export class LocationPicker implements AfterViewInit, OnDestroy {
     effect(() => {
       if (!this.ready()) return;
       this.drawPins(this.pins());
+    });
+    // Zones (circles + dots): redrawn whenever the list changes (backup -> MS5).
+    effect(() => {
+      if (!this.ready()) return;
+      this.drawZones(this.zones());
     });
   }
 
@@ -127,7 +136,7 @@ export class LocationPicker implements AfterViewInit, OnDestroy {
     L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(map);
     map.fitBounds(TUNISIA_VIEW, { padding: [8, 8] });
 
-    this.drawZones(map);
+    this.zoneLayer = L.layerGroup().addTo(map);
     this.pinLayer = L.layerGroup().addTo(map);
 
     if (!readonly) {
@@ -219,8 +228,11 @@ export class LocationPicker implements AfterViewInit, OnDestroy {
     this.placed = true;
   }
 
-  private drawZones(map: L.Map): void {
-    for (const z of COVERED_ZONES) {
+  private drawZones(zones: readonly CoveredZone[]): void {
+    const layer = this.zoneLayer;
+    if (!layer) return;
+    layer.clearLayers();
+    for (const z of zones) {
       L.circle([z.lat, z.lon], {
         radius: COVERAGE_RADIUS_KM * 1000,
         color: '#2bb3b1',
@@ -229,20 +241,20 @@ export class LocationPicker implements AfterViewInit, OnDestroy {
         fillColor: '#2bb3b1',
         fillOpacity: 0.12,
         interactive: false,
-      }).addTo(map);
+      }).addTo(layer);
       L.marker([z.lat, z.lon], {
         icon: L.divIcon({
           className: 'gr-zone',
-          html: `<span class="gr-zone__dot"></span><span class="gr-zone__id">${z.id}</span>`,
+          html: `<span class="gr-zone__dot"></span><span class="gr-zone__id">${escapeHtml(z.id)}</span>`,
           iconSize: [34, 34],
           iconAnchor: [17, 17],
         }),
         keyboard: false,
         interactive: !this.readonly(),
       })
-        .bindTooltip(`${z.id} · ${z.name}`, { direction: 'top', offset: [0, -8] })
+        .bindTooltip(escapeHtml(`${z.id} · ${z.name}`), { direction: 'top', offset: [0, -8] })
         .on('click', () => this.choose(z.lat, z.lon))
-        .addTo(map);
+        .addTo(layer);
     }
   }
 

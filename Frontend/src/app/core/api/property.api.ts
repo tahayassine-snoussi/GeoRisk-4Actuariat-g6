@@ -22,6 +22,8 @@ export abstract class PropertyApi {
   abstract create(draft: ProprieteDraft): Observable<Propriete>;
   abstract update(id: number, draft: ProprieteDraft): Observable<Propriete>;
   abstract remove(id: number): Observable<void>;
+  /** S2 relancé : POST /api/proprietes/{id}/devis -> TARIFEE si MS3 répond. */
+  abstract requestQuote(id: number): Observable<Propriete>;
   /** Used by the dashboard. The backend answers 403 for an id other than the caller's. */
   abstract listByOwner(idProprietaire: number): Observable<Propriete[]>;
   abstract getOwner(idProprietaire: number): Observable<Proprietaire>;
@@ -57,6 +59,9 @@ export class HttpPropertyApi extends PropertyApi {
 
   remove(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/${id}`);
+  }
+  requestQuote(id: number): Observable<Propriete> {
+    return this.http.post<Propriete>(`${this.base}/${id}/devis`, {});
   }
 
   listByOwner(idProprietaire: number): Observable<Propriete[]> {
@@ -120,15 +125,27 @@ export class MockPropertyApi extends PropertyApi {
   remove(id: number): Observable<void> {
     const existing = this.store.find((p) => p.idPropriete === id);
     if (!existing) return this.respond.fail('Propriété introuvable', 404);
-    if (existing.quoteId !== null) {
+    // Même règle que MS1 : seul un logement assuré (devis ACCEPTED, lié à une police) est protégé.
+    if (existing.statut === 'ASSUREE') {
       return this.respond.fail(
-        `La propriété ${id} est liée au devis ${existing.quoteId} : suppression interdite`,
+        `La propriété ${id} est assurée (devis ${existing.quoteId}) : suppression interdite`,
         409,
       );
     }
     this.store = this.store.filter((p) => p.idPropriete !== id);
     return this.respond.ok(undefined);
   }
+  requestQuote(id: number): Observable<Propriete> {
+    const existing = this.store.find((p) => p.idPropriete === id);
+    if (!existing) return this.respond.fail('Propriété introuvable', 404);
+    if (existing.statut !== 'ENREGISTREE') {
+      return this.respond.fail(`La propriété ${id} a déjà un devis`, 409);
+    }
+    const updated: Propriete = { ...existing, statut: 'TARIFEE', quoteId: 900 + id };
+    this.store = this.store.map((p) => (p.idPropriete === id ? updated : p));
+    return this.respond.ok(updated);
+  }
+
 
   listByOwner(idProprietaire: number): Observable<Propriete[]> {
     return this.respond.ok(

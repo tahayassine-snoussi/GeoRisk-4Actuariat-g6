@@ -16,4 +16,6 @@ public interface IProprieteService {
     void delete(Long id);
     // communication asynchrone
     void marquerAssuree(Long proprieteId, Long quoteId);
+    void remettreEnregistree(Long proprieteId, Long quoteId);   // quote.expired
+    Propriete redemanderDevis(Long id); //optional
 }

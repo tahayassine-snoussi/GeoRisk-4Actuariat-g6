@@ -1,21 +1,30 @@
 package georisk.propertyservice.service.impl;
 
+import feign.FeignException;
+import georisk.propertyservice.client.ZoneDto;
 import georisk.propertyservice.domain.entities.Proprietaire;
 import georisk.propertyservice.domain.entities.Propriete;
 import georisk.propertyservice.domain.enums.StatutPropriete;
 import georisk.propertyservice.repository.ProprietaireRepository;
 import georisk.propertyservice.repository.ProprieteRepository;
 import georisk.propertyservice.service.interfaces.IProprieteService;
+import georisk.propertyservice.service.interfaces.IZoneService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import georisk.propertyservice.client.DevisDto;
+import georisk.propertyservice.service.interfaces.ITarificationService;
+import georisk.propertyservice.messaging.ProprieteEventPublisher;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.List;
 
 @Service
+@lombok.extern.slf4j.Slf4j
 @RequiredArgsConstructor
 public class ProprieteServiceImpl implements IProprieteService {
 
@@ -24,7 +33,9 @@ public class ProprieteServiceImpl implements IProprieteService {
 
     private final ProprieteRepository repository;
     private final ProprietaireRepository proprietaireRepository;
-
+    private final IZoneService zoneService;
+    private final ITarificationService tarificationService;
+    private final ProprieteEventPublisher eventPublisher;
     @Override
     public List<Propriete> getAll() {
         return repository.findAll();
@@ -72,7 +83,11 @@ public class ProprieteServiceImpl implements IProprieteService {
         propriete.setProprietaire(proprietaire);
         propriete.setQuoteId(null);
         propriete.setStatut(StatutPropriete.ENREGISTREE);
-        return repository.save(propriete);
+        // S1 : la zone est déterminée par MS5 (et non plus fiée au navigateur)
+        propriete.setZoneId(resolveZone(
+                propriete.getLatitude(), propriete.getLongitude(), propriete.getZoneId()));
+        Propriete saved = repository.save(propriete);     // statut ENREGISTREE, id généré
+        return tarifer(saved);                            // S2 : devis chez MS3
     }
 
     @Override
@@ -86,7 +101,8 @@ public class ProprieteServiceImpl implements IProprieteService {
         existing.setVille(data.getVille());
         existing.setLatitude(data.getLatitude());
         existing.setLongitude(data.getLongitude());
-        existing.setZoneId(data.getZoneId());
+        existing.setZoneId(resolveZone(
+                data.getLatitude(), data.getLongitude(), data.getZoneId()));
         existing.setType(data.getType());
         existing.setSurfaceM2(data.getSurfaceM2());
         existing.setAnneeConstruction(data.getAnneeConstruction());
@@ -100,12 +116,24 @@ public class ProprieteServiceImpl implements IProprieteService {
     @Transactional
     public void delete(Long id) {
         Propriete existing = getById(id);
-        if (existing.getQuoteId() != null) {
+        // Seul un logement assuré est protégé : son devis est ACCEPTED, lié à une police.
+        if (existing.getStatut() == StatutPropriete.ASSUREE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "La propriété " + id + " est liée au devis " + existing.getQuoteId()
-                            + " : suppression interdite");
+                    "La propriété " + id + " est assurée (devis " + existing.getQuoteId()
+                            + ") : suppression interdite");
         }
         repository.delete(existing);
+        publierApresCommit(id);   // MS3 passera ses devis VALID de ce logement en EXPIRED
+    }
+
+    /** Le message part seulement si la suppression est validée en base (pas d'événement sur un rollback). */
+    private void publierApresCommit(Long proprieteId) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                eventPublisher.publierSupprimee(proprieteId);
+            }
+        });
     }
 
     /** Champs obligatoires et plausibles : évite les erreurs 500 et les données incohérentes. */
@@ -152,6 +180,23 @@ public class ProprieteServiceImpl implements IProprieteService {
         }
     }
 
+    /** S1 : la zone vient de MS5. Si MS5 est en panne, on garde la zone choisie par le propriétaire. */
+    private String resolveZone(double lat, double lon, String zoneChosenByClient) {
+        if (lat == 0 && lon == 0) {
+            log.info("S1 ignoré : latitude/longitude à 0, zone du client conservée ({})", zoneChosenByClient);
+            return zoneChosenByClient;
+        }
+        try {
+            String zone = zoneService.locate(lat, lon).map(ZoneDto::id).orElse(null);
+            log.info("S1 : MS5 a décidé zoneId={} pour ({}, {})", zone, lat, lon);
+            return zone;
+        } catch (RuntimeException e) {
+            log.warn("S1 : appel à MS5 échoué ({}), zone du client conservée : {}",
+                    e.getClass().getSimpleName() + " - " + e.getMessage(), zoneChosenByClient);
+            return zoneChosenByClient;
+        }
+    }
+
     // communication asynchrone
     @Override
     @Transactional
@@ -163,6 +208,72 @@ public class ProprieteServiceImpl implements IProprieteService {
         p.setStatut(StatutPropriete.ASSUREE);
         if (quoteId != null) p.setQuoteId(quoteId);
         repository.save(p);
+    }
+
+    /** S2 : succès → quoteId + TARIFEE ; échec → reste ENREGISTREE (la création réussit quand même). */
+    private Propriete tarifer(Propriete p) {
+        if (p.getZoneId() == null) {
+            log.info("S2 ignoré : propriété {} hors zone couverte, pas de devis", p.getIdPropriete());
+            return p;
+        }
+        DevisDto devis;
+        try {
+            devis = tarificationService.demanderDevis(p);
+        } catch (RuntimeException e) {
+            log.warn("S2 : devis impossible pour la propriété {} ({} - {}), elle reste ENREGISTREE",
+                    p.getIdPropriete(), e.getClass().getSimpleName(), e.getMessage());
+            return p;
+        }
+        if (devis == null || devis.id() == null) {
+            log.warn("S2 : réponse de MS3 sans id de devis pour la propriété {}", p.getIdPropriete());
+            return p;
+        }
+        p.setQuoteId(devis.id());
+        p.setStatut(StatutPropriete.TARIFEE);
+        log.info("S2 : devis {} créé par MS3 pour la propriété {} → TARIFEE", devis.id(), p.getIdPropriete());
+        return repository.save(p);
+    }
+
+    /** Redemande le devis d'une propriété restée ENREGISTREE (MS3 était en panne). */
+    @Override
+    @Transactional
+    public Propriete redemanderDevis(Long id) {
+        Propriete p = getById(id);
+        if (p.getStatut() != StatutPropriete.ENREGISTREE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette propriété a déjà un devis ou une police.");
+        }
+        Propriete result = tarifer(p);
+        if (result.getStatut() != StatutPropriete.TARIFEE) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Le service de tarification est indisponible, réessayez plus tard.");
+        }
+        return result;
+    }
+
+    /** quote.expired : le devis a expiré chez MS3 → le logement redevient ENREGISTREE (nouveau devis possible). */
+    @Override
+    @Transactional
+    public void remettreEnregistree(Long proprieteId, Long quoteId) {
+        Propriete p = repository.findById(proprieteId).orElse(null);
+        if (p == null) {
+            log.info("quote.expired ignoré : propriété {} introuvable (supprimée entre-temps)", proprieteId);
+            return;                                  // pas de retry/DLQ pour un logement supprimé
+        }
+        if (p.getStatut() != StatutPropriete.TARIFEE) {
+            log.info("quote.expired ignoré : propriété {} est {} (assurée ou déjà remise à zéro)",
+                    proprieteId, p.getStatut());
+            return;                                  // ASSUREE jamais touchée ; idempotent
+        }
+        if (quoteId != null && !quoteId.equals(p.getQuoteId())) {
+            log.info("quote.expired ignoré : devis {} n'est plus le devis courant ({}) de la propriété {}",
+                    quoteId, p.getQuoteId(), proprieteId);
+            return;                                  // message ancien : un devis plus récent existe
+        }
+        p.setStatut(StatutPropriete.ENREGISTREE);
+        p.setQuoteId(null);
+        repository.save(p);
+        log.info("quote.expired : propriété {} remise en ENREGISTREE", proprieteId);
     }
 
 }

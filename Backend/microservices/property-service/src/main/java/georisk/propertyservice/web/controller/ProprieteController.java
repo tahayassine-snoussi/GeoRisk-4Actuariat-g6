@@ -95,4 +95,10 @@ public class ProprieteController {
         return p.getProprietaire() != null
                 && owner.getIdProprietaire().equals(p.getProprietaire().getIdProprietaire());
     }
+
+    @PostMapping("/{id}/devis")
+    public Propriete redemanderDevis(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        owned(id, accounts.currentOwner(jwt));      // 404 si ce n'est pas sa propriété
+        return service.redemanderDevis(id);
+    }
 }

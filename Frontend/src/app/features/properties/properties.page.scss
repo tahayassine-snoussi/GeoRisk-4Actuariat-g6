@@ -526,6 +526,7 @@
 
 .card__actions {
   display: flex;
+  flex-wrap: wrap;                 // ← modifié : le bouton passe à la ligne si la carte est étroite
   align-items: center;
   justify-content: space-between;
   gap: var(--gr-space-2);
@@ -696,5 +697,22 @@
   &--danger {
     background: var(--gr-danger-100);
     color: var(--gr-danger);
+  }
+}
+
+// ---- Bouton « Demander le devis » ------------------------------------------------------
+.quote-btn {                       // ← modifié
+  white-space: nowrap;
+  flex: 1 1 160px;                 // largeur de départ : le texte ne se coupe plus
+  min-width: 0;
+  justify-content: center;
+  padding: 0 14px;
+  gap: 6px;
+
+  .mat-icon {
+    margin: 0;
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
   }
 }
