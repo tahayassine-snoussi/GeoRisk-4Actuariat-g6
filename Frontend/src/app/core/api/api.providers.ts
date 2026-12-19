@@ -4,7 +4,7 @@ import { KeycloakAuthApi } from '../auth/keycloak-auth.api';
 import { MockAuthApi } from '../auth/mock-auth.api';
 import { MockNotificationApi, NotificationApi } from '../notifications/notification.api';
 import { ClaimsApi, HttpClaimsApi, MockClaimsApi } from './claims.api';
-import { MockPolicyApi, PolicyApi } from './policy.api';
+import { HttpPolicyApi, MockPolicyApi, PolicyApi } from './policy.api';
 import { HttpPricingApi, MockPricingApi, PricingApi } from './pricing.api';
 import { HttpPropertyApi, MockPropertyApi, PropertyApi } from './property.api';
 import { MockRiskApi, RiskApi } from './risk.api';
@@ -32,7 +32,8 @@ export function provideApis(useMockBackend: boolean, useMockAuth: boolean): Envi
     { provide: PropertyApi, useClass: useMockAuth ? MockPropertyApi : HttpPropertyApi },
     // Same rule for MS3: quotes are linked to the real properties of the Keycloak user.
     { provide: PricingApi, useClass: useMockAuth ? MockPricingApi : HttpPricingApi },
-    { provide: PolicyApi, useClass: MockPolicyApi },
+    // MS2: real login => real policy-service (through the gateway), like Property.
+    { provide: PolicyApi, useClass: useMockAuth ? MockPolicyApi : HttpPolicyApi },
     // Real login => real claims-service (through the gateway). Mock login => mock data.
     { provide: ClaimsApi, useClass: useMockAuth ? MockClaimsApi : HttpClaimsApi },
     { provide: RiskApi, useClass: MockRiskApi },
