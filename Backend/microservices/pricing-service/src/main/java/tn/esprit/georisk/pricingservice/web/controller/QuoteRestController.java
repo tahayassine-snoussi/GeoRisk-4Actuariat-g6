@@ -9,10 +9,13 @@ import tn.esprit.georisk.pricingservice.service.interfaces.IQuoteService;
 import jakarta.validation.Valid;
 import tn.esprit.georisk.pricingservice.web.dto.QuoteRequest;
 import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 
+/** Devis : réservé aux rôles CLIENT et ADMIN (un CLIENT ne voit que ses devis, voir le service). */
 @RestController
 @RequestMapping("/api/quotes")
+@PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
 @RequiredArgsConstructor
 public class QuoteRestController {
 

@@ -4,8 +4,8 @@ import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -26,6 +26,7 @@ import java.util.Set;
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity   // atelier 1 : les rôles sont vérifiés sur les méthodes avec @PreAuthorize
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -51,10 +52,8 @@ public class SecurityConfig {
                         .requestMatchers("/h2-console/**").access((authentication, context) ->
                                 new AuthorizationDecision(
                                         LOCAL_ADDRESSES.contains(context.getRequest().getRemoteAddr())))
-                        // Scores de zone : lecture pour tout utilisateur connecté, écriture ADMIN
-                        .requestMatchers(HttpMethod.GET, "/api/zone-scores/**").authenticated()
-                        .requestMatchers("/api/zone-scores/**").hasRole("ADMIN")
-                        // Devis : utilisateur connecté (le filtrage "ses devis" est fait à l'étape 4)
+                        // Le reste : jeton obligatoire. Les rôles (CLIENT / ADMIN) sont vérifiés par @PreAuthorize
+                        // dans les contrôleurs ; le filtrage "ses devis" est fait dans le service.
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
