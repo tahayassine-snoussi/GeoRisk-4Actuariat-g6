@@ -47,7 +47,7 @@ public class PolicyServiceImpl implements IPolicyService {
     }
 
     @Override
-    public PolicyResponse createProposal(PolicyProposalRequest request) {
+    public PolicyResponse createProposal(PolicyProposalRequest request, String ownerKeycloakId) {
         if (request.getEndDate().isBefore(request.getStartDate())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "endDate doit être postérieure à startDate");
@@ -59,20 +59,27 @@ public class PolicyServiceImpl implements IPolicyService {
         Policy policy = request.toEntity();
         policy.setPolicyNumber("POL-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         policy.setStatus(PolicyStatus.PROPOSED);
+        policy.setKeycloakUserId(ownerKeycloakId);
         return PolicyResponse.from(repository.save(policy));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PolicyResponse findById(Long id) {
-        return PolicyResponse.from(getOrThrow(id));
+    public PolicyResponse findById(Long id, String ownerKeycloakId) {
+        Policy policy = getOrThrow(id);
+        // Police d'un autre client : 404 (on ne révèle pas qu'elle existe)
+        if (ownerKeycloakId != null && !ownerKeycloakId.equals(policy.getKeycloakUserId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Police introuvable : " + id);
+        }
+        return PolicyResponse.from(policy);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<PolicyResponse> search(Long proprietaireId, Long proprieteId, PolicyStatus status, String zoneId) {
+    public List<PolicyResponse> search(Long proprietaireId, Long proprieteId, PolicyStatus status, String zoneId,
+                                       String ownerKeycloakId) {
         String zone = (zoneId == null || zoneId.isBlank()) ? null : zoneId.trim();
-        return repository.search(proprietaireId, proprieteId, status, zone).stream()
+        return repository.search(proprietaireId, proprieteId, status, zone, ownerKeycloakId).stream()
                 .map(PolicyResponse::from)
                 .toList();
     }

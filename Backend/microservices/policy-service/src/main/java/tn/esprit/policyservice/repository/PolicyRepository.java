@@ -23,10 +23,12 @@ public interface PolicyRepository extends JpaRepository<Policy, Long> {
               and (:proprieteId is null or p.proprieteId = :proprieteId)
               and (:status is null or p.status = :status)
               and (:zoneId is null or p.zoneId = :zoneId)
+              and (:keycloakUserId is null or p.keycloakUserId = :keycloakUserId)
             order by p.id desc
             """)
     List<Policy> search(@Param("proprietaireId") Long proprietaireId,
                         @Param("proprieteId") Long proprieteId,
                         @Param("status") PolicyStatus status,
-                        @Param("zoneId") String zoneId);
+                        @Param("zoneId") String zoneId,
+                        @Param("keycloakUserId") String keycloakUserId);
 }
