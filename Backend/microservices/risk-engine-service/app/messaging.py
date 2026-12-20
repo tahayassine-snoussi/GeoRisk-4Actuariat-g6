@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 # MS5 -> MS3 : le score d'une zone a changé (MS3 met à jour son cache ZoneRiskCache)
 ZONE_UPDATED_KEY = "risk.zone.updated"
+# MS5 -> MS2, MS4 : alerte d'inondation (MS2 signale les polices, MS4 pré-ouvre un sinistre si RED)
+HAZARD_ALERT_ISSUED_KEY = "hazard.alert.issued"
 
 
 def _publish(routing_key: str, payload: dict) -> bool:
@@ -61,4 +63,29 @@ def publish_zone_updated(zone_id: str, score: int, previous_score: int | None) -
         "score": score,
         "previousScore": previous_score,
         "occurredAt": datetime.now(timezone.utc).isoformat(),
+    })
+
+
+def _utc_iso(value: datetime) -> str:
+    """Date UTC sans fuseau, lisible directement en LocalDateTime par Jackson (côté Spring)."""
+    return value.replace(tzinfo=None, microsecond=0).isoformat()
+
+
+def publish_hazard_alert_issued(alert) -> bool:
+    """hazard.alert.issued : { eventId, alertId, zoneId, hazard, level, probability, validFrom, validTo, occurredAt }.
+
+    Publié à la création d'une alerte, et à nouveau (même alertId, nouvel eventId) si elle passe
+    d'ORANGE à RED : MS4 pré-ouvre alors les sinistres (un seul par couple alerte/police).
+    Toutes les dates sont en UTC.
+    """
+    return _publish(HAZARD_ALERT_ISSUED_KEY, {
+        "eventId": str(uuid.uuid4()),
+        "alertId": alert.id,
+        "zoneId": alert.zone_id,
+        "hazard": "FLOOD",
+        "level": alert.level.value,
+        "probability": round(alert.probability, 4),
+        "validFrom": _utc_iso(alert.valid_from),
+        "validTo": _utc_iso(alert.valid_to),
+        "occurredAt": _utc_iso(datetime.now(timezone.utc)),
     })

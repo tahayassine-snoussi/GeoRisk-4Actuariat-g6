@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import messaging
 from app.models import (AlertLevel, HazardAlert, Level, ReadingSource, ReadingType,
                         WeatherReading, Zone, utcnow)
 from app.schemas import EvaluationOut
@@ -34,7 +35,7 @@ def evaluate_zone(db: Session, zone: Zone, horizon_hours: int = DEFAULT_HORIZON_
     level = scoring.level_for(probability)
     previous = zone.last_level
 
-    alert, created = None, False
+    alert, created, escalated = None, False, False
     if scoring.at_least_orange(level) and scoring.at_least_orange(previous):
         alert_level = AlertLevel(level.value)
         alert = alerts_service.active_pending_alert(db, zone.id, now)
@@ -43,10 +44,10 @@ def evaluate_zone(db: Session, zone: Zone, horizon_hours: int = DEFAULT_HORIZON_
                                 valid_from=now, valid_to=now + timedelta(hours=ALERT_VALIDITY_HOURS))
             db.add(alert)
             created = True
-            # TODO séance RabbitMQ : publier l'événement HazardAlertIssued ici
         else:  # alerte déjà active : on la met à jour au lieu d'en créer une seconde
             if scoring.LEVEL_RANK[level] > scoring.LEVEL_RANK[Level(alert.level.value)]:
                 alert.level = alert_level
+                escalated = True          # ORANGE -> RED : MS2 et MS4 doivent le savoir
             alert.probability = max(alert.probability, probability)
             alert.valid_to = now + timedelta(hours=ALERT_VALIDITY_HOURS)
 
@@ -56,6 +57,8 @@ def evaluate_zone(db: Session, zone: Zone, horizon_hours: int = DEFAULT_HORIZON_
     if alert is not None:
         db.refresh(alert)
     db.refresh(zone)
+    if created or escalated:              # après le commit, comme risk.zone.updated
+        messaging.publish_hazard_alert_issued(alert)
 
     return EvaluationOut(zone_id=zone.id, zone_score=zone.zone_score, rain_mm_horizon=round(rain_mm, 2),
                          readings_used=count, probability=probability, level=level,

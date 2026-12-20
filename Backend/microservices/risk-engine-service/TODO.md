@@ -8,7 +8,7 @@
 - [x] Actuator (health, info, metrics)
 - [x] Tests (pytest, SQLite en mémoire)
 - [ ] Alembic migrations (remplace `create_all`)
-- [ ] RabbitMQ : publier `HazardAlertIssued` (voir TODO dans `app/services/risk.py`)
+- [x] RabbitMQ : publier `hazard.alert.issued` (MS5 -> MS2, MS4)
 - [x] RabbitMQ : publier `risk.zone.updated` (MS5 -> MS3) quand le score change
 - [ ] RabbitMQ : consommer `claim.settled` (appeler `events.process_claim_settled`)
 - [x] Planification : évaluation automatique (`app/scheduler.py`, `RISK_EVALUATION_INTERVAL_SECONDS`)

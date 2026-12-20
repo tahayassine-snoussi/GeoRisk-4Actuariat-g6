@@ -68,3 +68,43 @@ def test_publish_failure_does_not_break_the_request(client, monkeypatch):
     monkeypatch.undo()
     monkeypatch.setattr(settings, "rabbitmq_port", 1)
     assert messaging.publish_zone_updated("Z01", 70, 64) is False
+
+
+# --- hazard.alert.issued (MS5 -> MS2, MS4) ---
+
+def _hazard(published):
+    return [p for key, p in published if key == messaging.HAZARD_ALERT_ISSUED_KEY]
+
+
+def test_alert_creation_publishes_hazard_alert_issued(client, published):
+    client.post("/risk/simulate/Z01?rain_mm=100")          # 1re évaluation ORANGE+ : pas d'alerte
+    assert _hazard(published) == []
+    second = client.post("/risk/evaluate/Z01").json()      # 2e consécutive : alerte
+    events = _hazard(published)
+    assert len(events) == 1
+    e = events[0]
+    assert e["alertId"] == second["alert"]["id"] and e["zoneId"] == "Z01" and e["hazard"] == "FLOOD"
+    assert e["level"] == second["alert"]["level"] and 0 < e["probability"] <= 1
+    assert e["eventId"] and "+" not in e["validFrom"] and e["validTo"] > e["validFrom"]   # UTC sans fuseau
+
+
+def test_active_alert_is_not_published_again(client, published):
+    client.post("/risk/simulate/Z01?rain_mm=100")
+    client.post("/risk/evaluate/Z01")
+    client.post("/risk/evaluate/Z01")                      # alerte déjà active, même niveau
+    assert len(_hazard(published)) == 1
+
+
+def test_orange_to_red_publishes_again_with_same_alert_id(client, published):
+    client.post("/risk/simulate/Z01?rain_mm=70")           # Z01 (score 64) : probabilité 0,57 -> ORANGE
+    client.post("/risk/evaluate/Z01")                      # alerte ORANGE
+    client.post("/risk/simulate/Z01?rain_mm=50")           # 120 mm : probabilité 0,98 -> RED
+    events = _hazard(published)
+    assert [e["level"] for e in events] == ["ORANGE", "RED"]
+    assert events[0]["alertId"] == events[1]["alertId"]
+    assert events[0]["eventId"] != events[1]["eventId"]
+
+
+def test_no_alert_no_hazard_message(client, published):
+    client.post("/risk/evaluate")                          # aucune pluie prévue
+    assert _hazard(published) == []

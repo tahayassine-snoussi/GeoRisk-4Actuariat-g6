@@ -74,6 +74,7 @@ et le prochain cycle. `RISK_SCHEDULER_ENABLED=false` la désactive.
 | Clé | Quand | Corps | Consommateur |
 |---|---|---|---|
 | `risk.zone.updated` | après le commit, si le score d'une zone change (création, modification, `claim.settled`) | `{ eventId, zoneId, score, previousScore, occurredAt }` | MS3 (cache `ZoneRiskCache`) |
+| `hazard.alert.issued` | après le commit, à la création d'une alerte et si elle passe d'ORANGE à RED (même `alertId`) | `{ eventId, alertId, zoneId, hazard, level, probability, validFrom, validTo, occurredAt }` (dates UTC) | MS2 (signale les polices), MS4 (pré-sinistres si RED) |
 
 Publication « au mieux » (`app/messaging.py`) : si RabbitMQ est arrêté, on journalise sans faire échouer la requête.
 Les zones de démonstration du premier démarrage ne sont pas publiées (MS3 a les mêmes). `RABBITMQ_ENABLED=false` désactive l'envoi.
