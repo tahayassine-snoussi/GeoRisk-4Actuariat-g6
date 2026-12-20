@@ -10,6 +10,7 @@ import tn.esprit.georisk.pricingservice.domain.entities.ZoneRiskCache;
 import tn.esprit.georisk.pricingservice.domain.enums.QuoteStatus;
 import tn.esprit.georisk.pricingservice.messaging.QuoteEventPublisher;
 import tn.esprit.georisk.pricingservice.repository.QuoteRepository;
+import tn.esprit.georisk.pricingservice.security.CurrentUser;
 import tn.esprit.georisk.pricingservice.service.interfaces.IPremiumCalculator;
 import tn.esprit.georisk.pricingservice.service.interfaces.IQuoteService;
 import tn.esprit.georisk.pricingservice.service.interfaces.IZoneScoreProvider;
@@ -29,51 +30,12 @@ public class QuoteServiceImpl implements IQuoteService {
     private final IPremiumCalculator premiumCalculator;
     private final PricingProperties pricing;
     private final QuoteEventPublisher eventPublisher;
-    @Override
-    public List<Quote> getAll() {
-        return repository.findAll();
-    }
 
     @Override
     public Quote getById(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Devis " + id + " introuvable"));
-    }
-
-    @Override
-    public List<Quote> getByPropriete(Long proprieteId) {
-        return repository.findByProprieteId(proprieteId);
-    }
-
-    @Override
-    public Quote create(QuoteRequest request) {
-        Quote quote = new Quote();
-        applyRequest(quote, request);                        // champs envoyés par le client
-        quote.setStatus(QuoteStatus.VALID);                  // un nouveau devis est toujours VALID
-        quote.setValidUntil(LocalDate.now().plusDays(30));   // valable 30 jours
-        return repository.save(quote);
-    }
-
-    @Override
-    public Quote update(Long id, QuoteRequest request) {
-        Quote existing = getById(id);                        // 404 si absent
-        if (existing.getStatus() != QuoteStatus.VALID) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Le devis " + id + " n'est plus modifiable (" + existing.getStatus() + ")");
-        }
-        applyRequest(existing, request);                     // status et validUntil inchangés
-        return repository.save(existing);
-    }
-
-    @Override
-    public void delete(Long id) {
-        Quote existing = getById(id);
-        if (existing.getStatus() == QuoteStatus.ACCEPTED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Un devis accepté est lié à une police : suppression interdite");
-        }
-        repository.delete(existing);
     }
 
     /** Copie les données du client dans l'entité et fige le score de la zone. */
@@ -163,5 +125,57 @@ public class QuoteServiceImpl implements IQuoteService {
         quote.setPurePremium(prime.pure());
         quote.setAnnualPremium(prime.annual());
         return repository.save(quote);                                       // même id, même validité
+    }
+    @Override
+    public List<Quote> getAll(CurrentUser user) {
+        return user.admin() ? repository.findAll() : repository.findByKeycloakUserId(user.id());
+    }
+
+    @Override
+    public Quote getById(Long id, CurrentUser user) {
+        Quote quote = getById(id);                           // 404 si absent
+        if (!user.admin() && !user.id().equals(quote.getKeycloakUserId())) {
+            // même réponse qu'un devis inexistant : on ne révèle pas qu'il existe
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Devis " + id + " introuvable");
+        }
+        return quote;
+    }
+
+    @Override
+    public List<Quote> getByPropriete(Long proprieteId, CurrentUser user) {
+        return user.admin()
+                ? repository.findByProprieteId(proprieteId)
+                : repository.findByProprieteIdAndKeycloakUserId(proprieteId, user.id());
+    }
+
+    @Override
+    public Quote create(QuoteRequest request, CurrentUser user) {
+        Quote quote = new Quote();
+        applyRequest(quote, request);                        // champs envoyés par le client
+        quote.setKeycloakUserId(user.id());                  // le devis appartient à celui qui le crée
+        quote.setStatus(QuoteStatus.VALID);                  // un nouveau devis est toujours VALID
+        quote.setValidUntil(LocalDate.now().plusDays(30));   // valable 30 jours
+        return repository.save(quote);
+    }
+
+    @Override
+    public Quote update(Long id, QuoteRequest request, CurrentUser user) {
+        Quote existing = getById(id, user);                  // 404 si absent ou pas à lui
+        if (existing.getStatus() != QuoteStatus.VALID) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le devis " + id + " n'est plus modifiable (" + existing.getStatus() + ")");
+        }
+        applyRequest(existing, request);                     // status et validUntil inchangés
+        return repository.save(existing);
+    }
+
+    @Override
+    public void delete(Long id, CurrentUser user) {
+        Quote existing = getById(id, user);                  // 404 si absent ou pas à lui
+        if (existing.getStatus() == QuoteStatus.ACCEPTED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Un devis accepté est lié à une police : suppression interdite");
+        }
+        repository.delete(existing);
     }
 }

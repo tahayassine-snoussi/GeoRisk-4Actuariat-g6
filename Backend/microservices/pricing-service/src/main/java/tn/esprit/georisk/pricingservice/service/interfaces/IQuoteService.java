@@ -1,6 +1,7 @@
 package tn.esprit.georisk.pricingservice.service.interfaces;
 
 import tn.esprit.georisk.pricingservice.domain.entities.Quote;
+import tn.esprit.georisk.pricingservice.security.CurrentUser;
 import tn.esprit.georisk.pricingservice.web.dto.QuoteRequest;
 import tn.esprit.georisk.pricingservice.web.dto.internal.DemandeDevisDto;
 
@@ -8,12 +9,16 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public interface IQuoteService {
-    List<Quote> getAll();
+    // API publique (/api/quotes) : filtrée selon l'utilisateur du jeton
+    List<Quote> getAll(CurrentUser user);
+    Quote getById(Long id, CurrentUser user);
+    List<Quote> getByPropriete(Long proprieteId, CurrentUser user);
+    Quote create(QuoteRequest request, CurrentUser user);
+    Quote update(Long id, QuoteRequest request, CurrentUser user);
+    void delete(Long id, CurrentUser user);
+
+    // usage interne (S2, S5, RabbitMQ) : sans filtre
     Quote getById(Long id);
-    List<Quote> getByPropriete(Long proprieteId);
-    Quote create(QuoteRequest request);
-    Quote update(Long id, QuoteRequest request);
-    void delete(Long id);
     // communication asynchrone : un contrat a été émis à partir de ce devis
     void markAccepted(Long quoteId);
     // S2 : devis demandé par MS1, prime calculée par MS3

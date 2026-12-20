@@ -20,4 +20,9 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
     boolean existsByZoneZoneId(String zoneId);   // une zone est-elle utilisée par un devis ?
 
     long countByStatus(QuoteStatus status);
+    // devis d'un utilisateur (sub du jeton) : "Mes devis" d'un CLIENT
+    List<Quote> findByKeycloakUserId(String keycloakUserId);
+
+    // devis d'une propriété, limités à ceux de l'utilisateur
+    List<Quote> findByProprieteIdAndKeycloakUserId(Long proprieteId, String keycloakUserId);
 }
