@@ -38,17 +38,6 @@ public class QuoteServiceImpl implements IQuoteService {
                         "Devis " + id + " introuvable"));
     }
 
-    /** Copie les données du client dans l'entité et fige le score de la zone. */
-    private void applyRequest(Quote quote, QuoteRequest request) {
-        ZoneRiskCache zone = zoneScoreProvider.currentZone(request.zoneId());   // MS5, sinon cache
-        quote.setProprieteId(request.proprieteId());
-        quote.setZone(zone);
-        quote.setZoneScore(zone.getScore());                          // score figé au moment du devis
-        quote.setInsuredValue(request.insuredValue());
-        quote.setDeductible(request.deductible());
-        quote.setPurePremium(request.purePremium());
-        quote.setAnnualPremium(request.annualPremium());
-    }
     @Override
     public void markAccepted(Long quoteId) {
         Quote quote = getById(quoteId);                    // 404 si le devis n'existe pas
@@ -149,24 +138,40 @@ public class QuoteServiceImpl implements IQuoteService {
     }
 
     @Override
-    public Quote create(QuoteRequest request, CurrentUser user) {
-        Quote quote = new Quote();
-        applyRequest(quote, request);                        // champs envoyés par le client
-        quote.setKeycloakUserId(user.id());                  // le devis appartient à celui qui le crée
-        quote.setStatus(QuoteStatus.VALID);                  // un nouveau devis est toujours VALID
-        quote.setValidUntil(LocalDate.now().plusDays(30));   // valable 30 jours
-        return repository.save(quote);
+    public Quote create(QuoteRequest r, CurrentUser user) {
+        // Même calcul que S2 : vérification (400), score MS5 ou cache (404/503), prime, VALID 30 jours.
+        // Le propriétaire est celui du jeton, jamais une valeur envoyée par le client.
+        return createFromDemande(new DemandeDevisDto(
+                r.proprieteId(), user.id(), r.zoneId(), r.type(), r.etage(),
+                r.anneeConstruction(), r.insuredValue(), r.deductible()));
     }
 
     @Override
-    public Quote update(Long id, QuoteRequest request, CurrentUser user) {
+    public Quote update(Long id, QuoteRequest r, CurrentUser user) {
         Quote existing = getById(id, user);                  // 404 si absent ou pas à lui
         if (existing.getStatus() != QuoteStatus.VALID) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Le devis " + id + " n'est plus modifiable (" + existing.getStatus() + ")");
         }
-        applyRequest(existing, request);                     // status et validUntil inchangés
-        return repository.save(existing);
+        // Le score figé appartient à ce logement et à cette zone : en changer = nouveau devis (POST)
+        if (!existing.getProprieteId().equals(r.proprieteId())
+                || !existing.getZone().getZoneId().equals(r.zoneId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le logement et la zone d'un devis ne changent pas : créez un nouveau devis");
+        }
+        BigDecimal franchise = r.deductible() != null ? r.deductible() : pricing.standardDeductible();
+        // Tarif garanti 30 jours : recalcul avec le score ENREGISTRÉ dans le devis (pas d'appel à MS5)
+        IPremiumCalculator.Premium prime = premiumCalculator.calculerPrime(
+                r.insuredValue(), existing.getZoneScore(), r.type(),
+                r.etage(), r.anneeConstruction(), franchise);   // 400 si type ou franchise invalide
+        existing.setType(r.type().toUpperCase());
+        existing.setEtage(r.etage());
+        existing.setAnneeConstruction(r.anneeConstruction());
+        existing.setInsuredValue(r.insuredValue());
+        existing.setDeductible(franchise);
+        existing.setPurePremium(prime.pure());
+        existing.setAnnualPremium(prime.annual());
+        return repository.save(existing);                    // même id, même validUntil, même score
     }
 
     @Override
