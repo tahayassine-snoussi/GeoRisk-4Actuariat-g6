@@ -20,6 +20,14 @@ class Settings(BaseSettings):
     eureka_url: str = "http://localhost:8761/eureka"
     instance_ip: str = ""
 
+    # RabbitMQ : publication de risk.zone.updated (même échange topic que les services Spring)
+    rabbitmq_enabled: bool = True
+    rabbitmq_host: str = "localhost"
+    rabbitmq_port: int = 5672
+    rabbitmq_user: str = "guest"
+    rabbitmq_password: str = "guest"
+    rabbitmq_exchange: str = "georisk.events"
+
     # Vide = météo SIMULATED. Sinon API de type Open-Meteo (voir app/clients/weather.py)
     weather_api_url: str = ""
     weather_api_key: str = ""

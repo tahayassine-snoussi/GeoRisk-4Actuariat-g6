@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import messaging
 from app.models import HazardAlert, Outcome, Zone, utcnow
 from app.schemas import ZoneCreate, ZoneUpdate
 from app.services import scoring
@@ -53,6 +54,12 @@ def refresh_score(db: Session, zone: Zone) -> None:
     zone.zone_score = scoring.compute_zone_score(static, count_confirmed_alerts(db, zone.id))
 
 
+def notify_if_changed(zone: Zone, previous_score: int | None) -> None:
+    """Après le commit : publie risk.zone.updated si le score a changé (MS3 met son cache à jour)."""
+    if zone.zone_score != previous_score:
+        messaging.publish_zone_updated(zone.id, zone.zone_score, previous_score)
+
+
 def get_zone_or_404(db: Session, zone_id: str) -> Zone:
     zone = db.get(Zone, zone_id)
     if zone is None:
@@ -74,16 +81,19 @@ def create_zone(db: Session, data: ZoneCreate) -> Zone:
     refresh_score(db, zone)
     db.commit()
     db.refresh(zone)
+    notify_if_changed(zone, None)          # nouvelle zone : MS3 peut l'ajouter à son cache
     return zone
 
 
 def update_zone(db: Session, zone_id: str, data: ZoneUpdate) -> Zone:
     zone = get_zone_or_404(db, zone_id)
+    previous = zone.zone_score
     for field, value in data.model_dump().items():
         setattr(zone, field, value)
     refresh_score(db, zone)
     db.commit()
     db.refresh(zone)
+    notify_if_changed(zone, previous)
     return zone
 
 

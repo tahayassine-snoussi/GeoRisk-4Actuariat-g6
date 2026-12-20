@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import HazardAlert, Outcome, ProcessedEvent, utcnow
 from app.schemas import ClaimSettledEvent, EventResult
 from app.services import alerts as alerts_service
-from app.services.zones import get_zone_or_404, refresh_score
+from app.services.zones import get_zone_or_404, notify_if_changed, refresh_score
 
 
 def process_claim_settled(db: Session, event: ClaimSettledEvent) -> EventResult:
@@ -20,6 +20,7 @@ def process_claim_settled(db: Session, event: ClaimSettledEvent) -> EventResult:
         return EventResult(event_id=event.event_id, status="ALREADY_PROCESSED", zone_id=zone.id)
 
     now = utcnow()
+    previous_score = zone.zone_score
     db.add(ProcessedEvent(event_id=event.event_id))
 
     # 1) Apprendre : un sinistre réel confirme les alertes encore en attente sur la zone
@@ -41,5 +42,6 @@ def process_claim_settled(db: Session, event: ClaimSettledEvent) -> EventResult:
         db.rollback()
         return EventResult(event_id=event.event_id, status="ALREADY_PROCESSED", zone_id=zone.id)
 
+    notify_if_changed(zone, previous_score)   # après le commit : risk.zone.updated vers MS3
     return EventResult(event_id=event.event_id, status="PROCESSED", zone_id=zone.id,
                        zone_score=zone.zone_score, alerts_confirmed=len(pending))

@@ -9,6 +9,7 @@
 - [x] Tests (pytest, SQLite en mémoire)
 - [ ] Alembic migrations (remplace `create_all`)
 - [ ] RabbitMQ : publier `HazardAlertIssued` (voir TODO dans `app/services/risk.py`)
+- [x] RabbitMQ : publier `risk.zone.updated` (MS5 -> MS3) quand le score change
 - [ ] RabbitMQ : consommer `claim.settled` (appeler `events.process_claim_settled`)
 - [ ] Planification : appeler `POST /risk/evaluate` périodiquement
 - [ ] Tester `WEATHER_API_URL` contre l'API météo réelle

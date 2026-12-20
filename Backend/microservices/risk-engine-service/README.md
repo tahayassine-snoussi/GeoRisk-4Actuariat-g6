@@ -60,6 +60,17 @@ Les seuils et poids sont dans `app/services/scoring.py` : ce sont des valeurs de
 | POST | `/alerts/close-expired` | expirées sans sinistre -> FALSE_ALARM |
 | POST | `/events/claim-settled` | simule l'événement RabbitMQ du claims-service (idempotent) |
 
+## Événements RabbitMQ publiés
+
+Échange topic `georisk.events` (le même que les services Spring), JSON en camelCase.
+
+| Clé | Quand | Corps | Consommateur |
+|---|---|---|---|
+| `risk.zone.updated` | après le commit, si le score d'une zone change (création, modification, `claim.settled`) | `{ eventId, zoneId, score, previousScore, occurredAt }` | MS3 (cache `ZoneRiskCache`) |
+
+Publication « au mieux » (`app/messaging.py`) : si RabbitMQ est arrêté, on journalise sans faire échouer la requête.
+Les zones de démonstration du premier démarrage ne sont pas publiées (MS3 a les mêmes). `RABBITMQ_ENABLED=false` désactive l'envoi.
+
 ## Gateway
 
 La route MS5 doit laisser passer tous les chemins :

@@ -9,6 +9,16 @@ from app.main import app
 from app.services.zones import seed_zones
 
 
+@pytest.fixture(autouse=True)
+def published(monkeypatch):
+    """Aucun RabbitMQ pendant les tests : les messages publiés sont gardés dans cette liste."""
+    from app import messaging
+    sent = []
+    monkeypatch.setattr(messaging, "_publish",
+                        lambda routing_key, payload: sent.append((routing_key, payload)) or True)
+    return sent
+
+
 @pytest.fixture()
 def db_session():
     """Base SQLite en mémoire, recréée pour chaque test (pas besoin de PostgreSQL)."""
