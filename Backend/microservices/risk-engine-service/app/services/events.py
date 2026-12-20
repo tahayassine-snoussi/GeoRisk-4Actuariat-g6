@@ -29,10 +29,11 @@ def process_claim_settled(db: Session, event: ClaimSettledEvent) -> EventResult:
     for alert in pending:
         alert.outcome = Outcome.CONFIRMED
 
-    # 2) Recalculer le score de la zone après le sinistre
+    # 2) Recalculer le score (dossier) : score = min(100, s0 + min(20, 5 x N)),
+    #    N = alertes confirmées sur 12 mois. s0 (statique) ne change pas : on ne touche
+    #    pas à past_flood_count. Le montant est gardé pour information (claims_paid_total).
     zone.claims_paid_total = (zone.claims_paid_total or 0.0) + event.amount
-    zone.past_flood_count += 1
-    refresh_score(zone)
+    refresh_score(db, zone)
 
     try:
         db.commit()

@@ -1,8 +1,10 @@
 from fastapi import HTTPException
-from sqlalchemy import select
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Zone
+from app.models import HazardAlert, Outcome, Zone, utcnow
 from app.schemas import ZoneCreate, ZoneUpdate
 from app.services import scoring
 
@@ -28,16 +30,27 @@ def seed_zones(db: Session) -> int:
     for zid, name, lat, lon, alt, river, floods in DEMO_ZONES:
         zone = Zone(id=zid, name=name, center_lat=lat, center_lon=lon, altitude_m=alt,
                     river_distance_km=river, past_flood_count=floods)
-        refresh_score(zone)
         db.add(zone)
+        refresh_score(db, zone)
     db.commit()
     return len(DEMO_ZONES)
 
 
-def refresh_score(zone: Zone) -> None:
-    zone.zone_score = scoring.compute_zone_score(
-        zone.altitude_m, zone.river_distance_km,
-        zone.past_flood_count, zone.claims_paid_total or 0.0)
+def count_confirmed_alerts(db: Session, zone_id: str, now: datetime | None = None) -> int:
+    """N du dossier : alertes CONFIRMED de la zone émises sur les 12 derniers mois."""
+    since = (now or utcnow()) - timedelta(days=scoring.CONFIRMED_ALERTS_WINDOW_DAYS)
+    return db.scalar(select(func.count()).select_from(HazardAlert).where(
+        HazardAlert.zone_id == zone_id,
+        HazardAlert.outcome == Outcome.CONFIRMED,
+        HazardAlert.valid_from >= since)) or 0
+
+
+def refresh_score(db: Session, zone: Zone) -> None:
+    """score = min(100, s0 + min(20, 5 x N)) ; s0 = score statique de la zone."""
+    db.flush()   # les alertes confirmées dans la même transaction doivent être comptées
+    static = scoring.compute_static_score(zone.altitude_m, zone.river_distance_km,
+                                          zone.past_flood_count)
+    zone.zone_score = scoring.compute_zone_score(static, count_confirmed_alerts(db, zone.id))
 
 
 def get_zone_or_404(db: Session, zone_id: str) -> Zone:
@@ -57,8 +70,8 @@ def create_zone(db: Session, data: ZoneCreate) -> Zone:
     if db.get(Zone, zone_id) is not None:
         raise HTTPException(409, f"La zone {zone_id} existe déjà")
     zone = Zone(id=zone_id, **data.model_dump(exclude={"id"}))
-    refresh_score(zone)
     db.add(zone)
+    refresh_score(db, zone)
     db.commit()
     db.refresh(zone)
     return zone
@@ -68,7 +81,7 @@ def update_zone(db: Session, zone_id: str, data: ZoneUpdate) -> Zone:
     zone = get_zone_or_404(db, zone_id)
     for field, value in data.model_dump().items():
         setattr(zone, field, value)
-    refresh_score(zone)
+    refresh_score(db, zone)
     db.commit()
     db.refresh(zone)
     return zone

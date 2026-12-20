@@ -2,9 +2,20 @@ from app.models import Level
 from app.services import scoring
 
 
-def test_zone_score_bounds():
-    assert scoring.compute_zone_score(500, 50, 0, 0) == 0            # zone très sûre
-    assert scoring.compute_zone_score(0, 0, 10, 10_000_000) == 100   # zone très exposée
+def test_static_score_bounds():
+    assert scoring.compute_static_score(500, 50, 0) == 0     # zone très sûre
+    assert scoring.compute_static_score(0, 0, 10) == 85      # zone très exposée : 30 + 30 + 25
+
+
+def test_zone_score_formula_of_the_dossier():
+    # score = min(100, s0 + min(20, 5 x N))
+    assert scoring.compute_zone_score(64, 0) == 64
+    assert scoring.compute_zone_score(64, 1) == 69
+    assert scoring.compute_zone_score(64, 4) == 84
+    assert scoring.compute_zone_score(64, 5) == 84     # bonus plafonné à +20
+    assert scoring.compute_zone_score(64, 12) == 84
+    assert scoring.compute_zone_score(85, 4) == 100    # score plafonné à 100
+    assert scoring.compute_zone_score(30, -1) == 30    # N négatif ignoré
 
 
 def test_probability_is_amplified_by_zone_score():

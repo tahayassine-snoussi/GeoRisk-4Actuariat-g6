@@ -36,11 +36,11 @@ Au premier démarrage : tables créées et **10 zones de démonstration (Z01..Z1
 
 ## Logique métier
 
-1. **zone_score** (0..100, statique) : altitude basse, proximité d'un cours d'eau, inondations passées et indemnités déjà versées. Recalculé à la création/modification de la zone et après `claim.settled`.
+1. **zone_score** (0..100) = `min(100, s0 + min(20, 5 × N))` (formule du dossier). `s0` (0..85, statique) : altitude basse, proximité d'un cours d'eau, inondations passées. `N` : alertes **CONFIRMED** des 12 derniers mois. Recalculé à la création/modification de la zone et après `claim.settled` ; le montant indemnisé est gardé pour information (`claims_paid_total`).
 2. **Probabilité** (0..1) : pluie prévue cumulée sur l'horizon (24 h) / 100 mm, amplifiée par le score de la zone (x0.5 à x1).
 3. **Niveau** : < 0.25 GREEN, < 0.5 YELLOW, < 0.75 ORANGE, sinon RED.
 4. **Alerte** : créée si le niveau est au moins ORANGE sur **deux évaluations consécutives** (`last_level`). Pas de doublon tant qu'une alerte est active.
-5. **Apprendre** : un `claim.settled` confirme les alertes en attente (CONFIRMED) ; une alerte expirée sans sinistre devient FALSE_ALARM. `GET /alerts/stats` donne la précision.
+5. **Apprendre** : un `claim.settled` confirme les alertes en attente (CONFIRMED), ce qui augmente `N` donc le score (+5 par alerte, +20 au plus) ; une alerte expirée sans sinistre devient FALSE_ALARM et ne compte pas. `GET /alerts/stats` donne la précision.
 
 Les seuils et poids sont dans `app/services/scoring.py` : ce sont des valeurs de départ à ajuster avec le groupe.
 
