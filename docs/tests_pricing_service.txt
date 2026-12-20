@@ -1,0 +1,178 @@
+=====================================================================
+ TESTS SWAGGER - pricing-service MS3 (GeoRisk)
+=====================================================================
+
+PRÉPARATION
+  - Démarrer : Keycloak (8080), RabbitMQ (5672), Eureka (8761), risk-engine MS5 (8085),
+    pricing-service (8083). Pour les tests S2 : property-service MS1 (8081) et Gateway (8086).
+  - Swagger : http://localhost:8083/swagger-ui.html
+  - Bouton "Authorize" : se connecter avec client1 (rôle CLIENT) ou admin1 (rôle ADMIN).
+  - Scores de démo (cache MS3 = zones de MS5) : Z01 = 64, Z02 = 52.
+    Les primes attendues ci-dessous supposent ces scores. Si MS5 renvoie un autre score
+    (champ zoneScore de la réponse), les primes changent : recalculer avec la formule.
+  - Messages d'erreur visibles dans Swagger grâce à server.error.include-message=always
+    et server.error.include-binding-errors=always (application.properties de MS3).
+
+SÉCURITÉ
+  /api/quotes/**              -> jeton obligatoire (CLIENT : seulement SES devis, ADMIN : tous)
+  GET /api/zone-scores/**     -> jeton obligatoire (CLIENT ou ADMIN)
+  POST/PUT/DELETE zone-scores -> ADMIN seulement
+  /internal/**                -> sans jeton (S2 depuis MS1, S5 depuis MS2, jamais via la Gateway)
+  Sans jeton : 401. Rôle insuffisant : 403. Devis d'un autre client : 404.
+
+FORMULE (rappel)
+  PP = V x 0,001 x C_zone x C_type x C_etage x C_age x C_franchise   (arrondi 2 décimales)
+  PA = PP x 1,15 x 1,10 x 1,10                                       (arrondi 2 décimales)
+  C_zone = 0,8 + 1,7 x score / 100
+  C_type : APPARTEMENT 0,90 | MAISON 1,00 | VILLA 1,20
+  C_etage : RDC (0 ou absent) 1,20 | étage >= 1 0,70
+  C_age : avant 1980 1,15 | 1980-2009 1,00 | depuis 2010 0,90 | absent 1,00
+  C_franchise : 500 -> 1,10 | 1000 -> 1,00 | 2000 -> 0,92 | 5000 -> 0,85 ; franchise <= 5 % de V
+  Franchise absente = 1000 (standard).
+
+=====================================================================
+ A. POST /api/quotes (client1)  - la prime est calculée par MS3
+=====================================================================
+
+A1. Devis complet -> 201
+  {
+    "proprieteId": 101,
+    "zoneId": "Z02",
+    "type": "MAISON",
+    "etage": 0,
+    "anneeConstruction": 1995,
+    "insuredValue": 300000,
+    "deductible": 1000
+  }
+  Attendu : status VALID, validUntil = aujourd'hui + 30 jours, zoneScore 52,
+            purePremium 606.24, annualPremium 843.58, deductible 1000,
+            keycloakUserId = identifiant de client1.
+  -> Noter l'id du devis : A1_ID (sert aux tests C).
+
+A2. Champs obligatoires seulement (sans deductible, etage, anneeConstruction) -> 201
+  {
+    "proprieteId": 102,
+    "zoneId": "Z01",
+    "type": "APPARTEMENT",
+    "insuredValue": 200000
+  }
+  Attendu : deductible 1000 (standard), zoneScore 64,
+            purePremium 407.81, annualPremium 567.47 (étage absent = RDC, année absente = 1,00).
+
+A3. Une prime envoyée par le client est ignorée -> 201
+  {
+    "proprieteId": 103,
+    "zoneId": "Z02",
+    "type": "MAISON",
+    "etage": 0,
+    "anneeConstruction": 1995,
+    "insuredValue": 300000,
+    "purePremium": 1,
+    "annualPremium": 1
+  }
+  Attendu : purePremium 606.24, annualPremium 843.58 (comme A1), pas 1.
+
+=====================================================================
+ B. POST /api/quotes - cas d'erreur
+=====================================================================
+
+B1. Type inconnu -> 400
+  { "proprieteId": 101, "zoneId": "Z02", "type": "CHATEAU", "insuredValue": 300000 }
+
+B2. Franchise hors barème -> 400 (paliers : 500, 1000, 2000, 5000)
+  { "proprieteId": 101, "zoneId": "Z02", "type": "MAISON", "insuredValue": 300000, "deductible": 700 }
+
+B3. Franchise supérieure à 5 % de la valeur -> 400 (5 % de 20 000 = 1 000 TND)
+  { "proprieteId": 101, "zoneId": "Z02", "type": "MAISON", "insuredValue": 20000, "deductible": 2000 }
+
+B4. Année de construction trop ancienne -> 400
+  { "proprieteId": 101, "zoneId": "Z02", "type": "MAISON", "insuredValue": 300000, "anneeConstruction": 1700 }
+
+B5. Année de construction trop grande -> 400
+  { "proprieteId": 101, "zoneId": "Z02", "type": "MAISON", "insuredValue": 300000, "anneeConstruction": 2150 }
+
+B6. Valeur assurée hors bornes -> 400 (entre 20 000 et 2 000 000)
+  { "proprieteId": 101, "zoneId": "Z02", "type": "MAISON", "insuredValue": 15000 }
+
+B7. Champ obligatoire manquant (type) -> 400 "type est obligatoire"
+  { "proprieteId": 101, "zoneId": "Z02", "insuredValue": 300000 }
+
+B8. Étage négatif -> 400
+  { "proprieteId": 101, "zoneId": "Z02", "type": "MAISON", "insuredValue": 300000, "etage": -1 }
+
+B9. Zone inconnue -> 404
+  { "proprieteId": 101, "zoneId": "Z99", "type": "MAISON", "insuredValue": 300000 }
+
+B10. MS5 arrêté et zone absente du cache MS3 -> 503
+  (arrêter MS5, puis une zone qui n'est pas dans GET /api/zone-scores)
+
+B11. JSON mal formé : virgule en trop après le dernier champ -> 400 "JSON parse error"
+  { "proprieteId": 101, "zoneId": "Z02", "type": "MAISON", "insuredValue": 300000, }
+  Ce n'est PAS un champ manquant : c'est la syntaxe JSON. Quand on supprime la dernière
+  ligne d'un exemple Swagger, il faut aussi supprimer la virgule de la ligne d'avant.
+  Même erreur si une valeur numérique reste à "string" (exemple Swagger non remplacé).
+
+B12. Sans jeton (Authorize -> Logout) -> 401
+
+=====================================================================
+ C. PUT /api/quotes/{id} (client1) - score de zone FIGÉ, même validité
+=====================================================================
+
+C1. Changer la franchise -> 200   (PUT /api/quotes/A1_ID)
+  {
+    "proprieteId": 101,
+    "zoneId": "Z02",
+    "type": "MAISON",
+    "etage": 0,
+    "anneeConstruction": 1995,
+    "insuredValue": 300000,
+    "deductible": 2000
+  }
+  Attendu : même id, même validUntil, zoneScore 52,
+            purePremium 557.74, annualPremium 776.10, deductible 2000.
+
+C2. Changer la valeur, l'étage, l'année et la franchise -> 200   (PUT /api/quotes/A1_ID)
+  {
+    "proprieteId": 101,
+    "zoneId": "Z02",
+    "type": "MAISON",
+    "etage": 2,
+    "anneeConstruction": 1975,
+    "insuredValue": 400000,
+    "deductible": 5000
+  }
+  Attendu : zoneScore 52 (inchangé), purePremium 460.91, annualPremium 641.36.
+
+C3. Score figé même si le score de la zone change (facultatif)
+  1. Arrêter MS5 (sinon MS3 relit le score chez MS5).
+  2. admin1 : PUT /api/zone-scores/Z02  { "zoneId": "Z02", "score": 90 }
+  3. client1 : refaire C1 sur A1_ID -> zoneScore toujours 52, mêmes primes que C1.
+  4. client1 : POST A1 (nouveau devis) -> zoneScore 90 (score du cache).
+  5. Remettre le score : admin1 PUT /api/zone-scores/Z02 { "zoneId": "Z02", "score": 52 }.
+
+C4. Changer de zone -> 409 (un autre logement ou une autre zone = nouveau devis)
+  { "proprieteId": 101, "zoneId": "Z01", "type": "MAISON", "insuredValue": 300000 }
+
+C5. Changer de logement -> 409
+  { "proprieteId": 999, "zoneId": "Z02", "type": "MAISON", "insuredValue": 300000 }
+
+C6. Franchise > 5 % -> 400   (PUT /api/quotes/A1_ID)
+  { "proprieteId": 101, "zoneId": "Z02", "type": "MAISON", "insuredValue": 20000, "deductible": 2000 }
+
+C7. Devis EXPIRED ou ACCEPTED -> 409
+  (prendre un devis dont le status n'est pas VALID, même corps que C1 avec son proprieteId et sa zoneId)
+
+C8. Devis d'un autre client -> 404   (client1 sur un devis créé avec un autre compte)
+
+C9. Devis inexistant -> 404   (PUT /api/quotes/99999)
+
+=====================================================================
+ D. Non-régression
+=====================================================================
+
+D1. S2 : créer un logement dans le front (client1) -> il passe en "Tarifé",
+    sa prime est la même que POST /api/quotes avec les mêmes caractéristiques.
+D2. GET /internal/quotes/{id} sans jeton -> 200.
+D3. POST /internal/quotes/{id}/reprice { "franchise": 2000 } -> 200, même score figé.
+D4. admin1 : GET /api/quotes -> tous les devis ; client1 -> seulement les siens.
+D5. DELETE /api/quotes/{id} d'un devis ACCEPTED -> 409 ; d'un autre client -> 404.
