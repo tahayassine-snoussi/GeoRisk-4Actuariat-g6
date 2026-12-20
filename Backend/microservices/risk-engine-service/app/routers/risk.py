@@ -19,6 +19,13 @@ def evaluate_all(horizon_hours: int = Query(24, ge=1, le=72), db: Session = Depe
     return [risk_service.evaluate_zone(db, z, horizon_hours) for z in zones]
 
 
+@router.get("/scheduler")
+def scheduler_status():
+    """État de l'évaluation automatique : intervalle, dernier cycle, prochain cycle."""
+    from app import scheduler
+    return scheduler.state
+
+
 @router.post("/evaluate/{zone_id}", response_model=EvaluationOut)
 def evaluate_zone(zone_id: str, horizon_hours: int = Query(24, ge=1, le=72),
                   db: Session = Depends(get_db)):

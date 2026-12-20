@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
-from app import eureka, metrics
+from app import eureka, metrics, scheduler
 from app.config import settings
 from app.database import Base, SessionLocal, engine
 from app.routers import actuator, alerts, events, health, risk, weather, zones
@@ -22,7 +22,9 @@ async def lifespan(app: FastAPI):
         if created:
             logger.info("%d zones de démonstration créées", created)
     await eureka.register()
+    evaluation_task = scheduler.start(SessionLocal)
     yield
+    await scheduler.stop(evaluation_task)
     await eureka.deregister()
 
 

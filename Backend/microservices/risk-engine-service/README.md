@@ -60,6 +60,13 @@ Les seuils et poids sont dans `app/services/scoring.py` : ce sont des valeurs de
 | POST | `/alerts/close-expired` | expirées sans sinistre -> FALSE_ALARM |
 | POST | `/events/claim-settled` | simule l'événement RabbitMQ du claims-service (idempotent) |
 
+## Évaluation automatique
+
+Au démarrage, MS5 lance une tâche qui évalue toutes les zones (comme `POST /risk/evaluate`) toutes les
+`RISK_EVALUATION_INTERVAL_SECONDS` secondes : 3600 d'après le dossier, **60 pour la démo**. Le premier cycle a lieu
+après un intervalle. Une erreur sur une zone n'arrête pas le cycle. `GET /risk/scheduler` affiche le dernier
+et le prochain cycle. `RISK_SCHEDULER_ENABLED=false` la désactive.
+
 ## Événements RabbitMQ publiés
 
 Échange topic `georisk.events` (le même que les services Spring), JSON en camelCase.

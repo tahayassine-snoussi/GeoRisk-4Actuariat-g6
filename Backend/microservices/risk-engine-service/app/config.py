@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,11 @@ class Settings(BaseSettings):
 
     eureka_url: str = "http://localhost:8761/eureka"
     instance_ip: str = ""
+
+    # Évaluation périodique du risque (dossier : 1 h ; 60 s pour la démo)
+    risk_scheduler_enabled: bool = True
+    risk_evaluation_interval_seconds: int = Field(default=3600, ge=10)
+    risk_evaluation_horizon_hours: int = Field(default=24, ge=1, le=72)
 
     # RabbitMQ : publication de risk.zone.updated (même échange topic que les services Spring)
     rabbitmq_enabled: bool = True
