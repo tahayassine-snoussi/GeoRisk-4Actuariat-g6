@@ -10,4 +10,7 @@ public interface IZoneRiskCacheService {
     ZoneRiskCache create(ZoneRiskCache cache);
     ZoneRiskCache update(String zoneId, Integer score);
     void delete(String zoneId);
+
+    /** risk.zone.updated (MS5) : crée la zone si elle est absente, sinon met son score à jour. */
+    ZoneRiskCache upsertFromRiskEngine(String zoneId, Integer score);
 }
