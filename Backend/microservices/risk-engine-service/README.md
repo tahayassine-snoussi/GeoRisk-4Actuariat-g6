@@ -76,6 +76,17 @@ et le prochain cycle. `RISK_SCHEDULER_ENABLED=false` la désactive.
 | `risk.zone.updated` | après le commit, si le score d'une zone change (création, modification, `claim.settled`) | `{ eventId, zoneId, score, previousScore, occurredAt }` | MS3 (cache `ZoneRiskCache`) |
 | `hazard.alert.issued` | après le commit, à la création d'une alerte et si elle passe d'ORANGE à RED (même `alertId`) | `{ eventId, alertId, zoneId, hazard, level, probability, validFrom, validTo, occurredAt }` (dates UTC) | MS2 (signale les polices), MS4 (pré-sinistres si RED) |
 
+## Événements RabbitMQ écoutés
+
+| Clé | File (DLQ) | Corps attendu | Effet |
+|---|---|---|---|
+| `claim.settled` (MS4) | `risk-engine.claim.settled` (`.dlq`) | `{ eventId, claimId, zoneId, alertId, paidAmount }` | alertes confirmées, score recalculé, `risk.zone.updated` publié |
+
+`app/consumer.py` : thread dédié, reconnexion automatique toutes les 5 s. Message illisible, zone inconnue ou
+erreur inattendue -> DLQ ; base indisponible -> remis dans la file et réessayé. Un même `eventId` n'est traité qu'une fois.
+`POST /events/claim-settled` reste disponible pour la démo (ancien format `event_id, zone_id, amount` ou format MS4).
+`claim.preclaim.dismissed` : à faire quand le format est validé avec MS4.
+
 Publication « au mieux » (`app/messaging.py`) : si RabbitMQ est arrêté, on journalise sans faire échouer la requête.
 Les zones de démonstration du premier démarrage ne sont pas publiées (MS3 a les mêmes). `RABBITMQ_ENABLED=false` désactive l'envoi.
 

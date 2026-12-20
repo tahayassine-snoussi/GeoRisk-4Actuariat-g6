@@ -1,7 +1,7 @@
 """Traitement des événements entrants (claim.settled).
 
-La fonction est appelée par POST /events/claim-settled aujourd'hui, et pourra l'être
-par le consommateur RabbitMQ plus tard, sans changer la logique.
+La fonction est appelée par le consommateur RabbitMQ (app/consumer.py, clé claim.settled)
+et par POST /events/claim-settled (tests et démo), avec la même logique.
 """
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -24,6 +24,7 @@ def process_claim_settled(db: Session, event: ClaimSettledEvent) -> EventResult:
     db.add(ProcessedEvent(event_id=event.event_id))
 
     # 1) Apprendre : un sinistre réel confirme les alertes encore en attente sur la zone
+    # TODO (Molka, module alertes) : si event.alert_id est renseigné, ne confirmer que cette alerte
     alerts_service.close_expired_alerts(db, now, zone.id)  # les expirées sont des fausses alertes
     pending = db.scalars(select(HazardAlert).where(HazardAlert.zone_id == zone.id,
                                                    HazardAlert.outcome == Outcome.PENDING)).all()

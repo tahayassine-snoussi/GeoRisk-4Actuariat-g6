@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from app.models import AlertLevel, Level, Outcome, ReadingSource, ReadingType
 
@@ -107,9 +107,16 @@ class EvaluationOut(BaseModel):
 # ----------------------------- Événements -----------------------------
 
 class ClaimSettledEvent(BaseModel):
-    event_id: str = Field(min_length=1, max_length=100)
-    zone_id: str
-    amount: float = Field(ge=0, description="Montant indemnisé (TND)")
+    """claim.settled (MS4 -> MS5). Accepte le format RabbitMQ de MS4 (camelCase : eventId, zoneId,
+    alertId, paidAmount) et l'ancien format de POST /events/claim-settled (event_id, zone_id, amount)."""
+
+    event_id: str = Field(min_length=1, max_length=100, validation_alias=AliasChoices("eventId", "event_id"))
+    zone_id: str = Field(min_length=1, validation_alias=AliasChoices("zoneId", "zone_id"))
+    amount: float = Field(ge=0, description="Montant indemnisé (TND)",
+                          validation_alias=AliasChoices("paidAmount", "amount"))
+    claim_id: int | None = Field(default=None, validation_alias=AliasChoices("claimId", "claim_id"))
+    # alertId : null pour une déclaration du propriétaire (OWNER_DECLARATION)
+    alert_id: str | None = Field(default=None, validation_alias=AliasChoices("alertId", "alert_id"))
 
 
 class EventResult(BaseModel):
