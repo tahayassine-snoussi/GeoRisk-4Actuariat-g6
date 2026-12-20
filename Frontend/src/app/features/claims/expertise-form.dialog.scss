@@ -1,0 +1,45 @@
+// Title, alert, radio cards (.type) and actions come from ../properties/property-form.dialog.scss.
+// This file only adds the layout of the expertise form.
+
+.expertise-form {
+  display: grid;
+  gap: var(--gr-space-3);
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+.row {
+  display: grid;
+  gap: var(--gr-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.causes {
+  display: grid;
+  gap: var(--gr-space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cause {
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  align-items: center;
+  gap: var(--gr-space-2);
+  padding: var(--gr-space-3) var(--gr-space-4);
+  text-align: left;
+}
+
+.expertise-actions {
+  display: flex;
+  align-items: center;
+
+  .spacer {
+    flex: 1;
+  }
+
+  .delete:not(:disabled) {
+    color: var(--gr-danger);
+  }
+}

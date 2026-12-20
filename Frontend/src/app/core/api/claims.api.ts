@@ -1,26 +1,43 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { API_ROUTES } from '../config/api-routes';
 import { MOCK_CLAIMS, MOCK_POLICIES } from '../mock/mock-data';
 import { mockResponder } from '../mock/mock-utils';
-import { Claim, ClaimDraft } from '../models';
+import { Claim, ClaimDraft, Expertise, ExpertiseDraft } from '../models';
 
 /**
  * MS4 — claims-service, through the gateway (API_ROUTES.claims).
  * Components depend on this abstract class only; the implementation is chosen in api.providers.ts.
  *
- *   GET  /api/claims/proprietaire/{id} -> claims of an owner, most recent first
- *   GET  /api/claims/{id}              -> one claim (with its expertise)
- *   POST /api/claims                   -> declaration: the backend checks the policy with
- *                                         policy-service (404 unknown, 409 not active / out of
- *                                         period, 400 future date) or stores it in PENDING_CHECK
- *                                         when policy-service is down.
+ * Owner ("Mes sinistres"):
+ *   GET    /api/claims/proprietaire/{id} -> claims of an owner, most recent first
+ *   GET    /api/claims/{id}              -> one claim (with its expertise)
+ *   POST   /api/claims                   -> declaration (checked with policy-service, S6)
+ *
+ * Expert / admin ("Gestion des sinistres"):
+ *   GET    /api/claims                   -> every claim
+ *   PUT    /api/claims/{id}              -> replaces the editable fields (status, amounts, reason…)
+ *   DELETE /api/claims/{id}              -> deletes the claim and its expertise (cascade)
+ *   POST   /api/claims/pending-check     -> re-checks the PENDING_CHECK claims now
+ *   POST   /api/expertises/claim/{id}    -> creates the expertise of a claim (409 if one exists)
+ *   PUT    /api/expertises/{id}          -> updates an expertise
+ *   DELETE /api/expertises/{id}          -> deletes an expertise
  */
 export abstract class ClaimsApi {
+  // --- owner ---
   abstract listByOwner(proprietaireId: number): Observable<Claim[]>;
   abstract get(id: number): Observable<Claim>;
   abstract declare(draft: ClaimDraft): Observable<Claim>;
+
+  // --- expert / admin ---
+  abstract listAll(): Observable<Claim[]>;
+  abstract update(claim: Claim): Observable<Claim>;
+  abstract remove(id: number): Observable<void>;
+  abstract recheckPending(): Observable<number>;
+  abstract createExpertise(claimId: number, draft: ExpertiseDraft): Observable<Expertise>;
+  abstract updateExpertise(id: number, draft: ExpertiseDraft): Observable<Expertise>;
+  abstract removeExpertise(id: number): Observable<void>;
 }
 
 /** Real implementation: HTTP calls to the gateway. */
@@ -28,6 +45,7 @@ export abstract class ClaimsApi {
 export class HttpClaimsApi extends ClaimsApi {
   private readonly http = inject(HttpClient);
   private readonly base = API_ROUTES.claims.claims;
+  private readonly expertises = API_ROUTES.claims.expertises;
 
   listByOwner(proprietaireId: number): Observable<Claim[]> {
     return this.http.get<Claim[]>(`${this.base}/proprietaire/${proprietaireId}`);
@@ -40,14 +58,48 @@ export class HttpClaimsApi extends ClaimsApi {
   declare(draft: ClaimDraft): Observable<Claim> {
     return this.http.post<Claim>(this.base, draft);
   }
+
+  listAll(): Observable<Claim[]> {
+    return this.http
+      .get<Claim[]>(this.base)
+      .pipe(map((list) => [...list].sort((a, b) => b.id - a.id)));
+  }
+
+  /** PUT replaces every editable field: the whole claim is sent (claimNumber and expertise are ignored). */
+  update(claim: Claim): Observable<Claim> {
+    return this.http.put<Claim>(`${this.base}/${claim.id}`, claim);
+  }
+
+  remove(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/${id}`);
+  }
+
+  recheckPending(): Observable<number> {
+    return this.http
+      .post<{ updatedClaims: number }>(`${this.base}/pending-check`, null)
+      .pipe(map((r) => r.updatedClaims));
+  }
+
+  createExpertise(claimId: number, draft: ExpertiseDraft): Observable<Expertise> {
+    return this.http.post<Expertise>(`${this.expertises}/claim/${claimId}`, draft);
+  }
+
+  updateExpertise(id: number, draft: ExpertiseDraft): Observable<Expertise> {
+    return this.http.put<Expertise>(`${this.expertises}/${id}`, draft);
+  }
+
+  removeExpertise(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.expertises}/${id}`);
+  }
 }
 
-/** In-memory implementation (demo mode). Applies the same rules as ClaimServiceImpl.addClaim. */
+/** In-memory implementation (demo mode). Applies the same rules as claims-service. */
 @Injectable()
 export class MockClaimsApi extends ClaimsApi {
   private readonly respond = mockResponder();
   private store: Claim[] = structuredClone(MOCK_CLAIMS);
   private nextId = Math.max(0, ...MOCK_CLAIMS.map((c) => c.id)) + 1;
+  private nextExpertiseId = Math.max(0, ...MOCK_CLAIMS.map((c) => c.expertise?.id ?? 0)) + 1;
 
   listByOwner(proprietaireId: number): Observable<Claim[]> {
     return this.respond.ok(
@@ -106,5 +158,72 @@ export class MockClaimsApi extends ClaimsApi {
     };
     this.store = [created, ...this.store];
     return this.respond.ok(created);
+  }
+
+  listAll(): Observable<Claim[]> {
+    return this.respond.ok([...this.store].sort((a, b) => b.id - a.id));
+  }
+
+  update(claim: Claim): Observable<Claim> {
+    const existing = this.store.find((c) => c.id === claim.id);
+    if (!existing) return this.respond.fail(`Claim ${claim.id} introuvable`, 404);
+    // like ClaimServiceImpl.updateClaim: claimNumber and expertise are never changed here
+    const updated: Claim = {
+      ...claim,
+      claimNumber: existing.claimNumber,
+      expertise: existing.expertise,
+    };
+    this.store = this.store.map((c) => (c.id === claim.id ? updated : c));
+    return this.respond.ok(updated);
+  }
+
+  remove(id: number): Observable<void> {
+    if (!this.store.some((c) => c.id === id)) {
+      return this.respond.fail(`Claim ${id} introuvable`, 404);
+    }
+    this.store = this.store.filter((c) => c.id !== id);
+    return this.respond.ok(undefined);
+  }
+
+  recheckPending(): Observable<number> {
+    let updated = 0;
+    this.store = this.store.map((c) => {
+      if (c.status !== 'PENDING_CHECK') return c;
+      const policy = MOCK_POLICIES.find((p) => p.id === c.policyId);
+      updated++;
+      return policy?.status === 'ACTIVE'
+        ? {
+          ...c,
+          status: 'DECLARED',
+          coverageLimit: policy.coverageLimit,
+          deductible: policy.deductible,
+        }
+        : { ...c, status: 'REJECTED', rejectionReason: `La police ${c.policyId} n'est pas active` };
+    });
+    return this.respond.ok(updated);
+  }
+
+  createExpertise(claimId: number, draft: ExpertiseDraft): Observable<Expertise> {
+    const claim = this.store.find((c) => c.id === claimId);
+    if (!claim) return this.respond.fail(`Claim ${claimId} introuvable`, 404);
+    if (claim.expertise) return this.respond.fail('Ce sinistre a déjà une expertise', 409);
+    const expertise: Expertise = { ...draft, id: this.nextExpertiseId++ };
+    this.store = this.store.map((c) => (c.id === claimId ? { ...c, expertise } : c));
+    return this.respond.ok(expertise);
+  }
+
+  updateExpertise(id: number, draft: ExpertiseDraft): Observable<Expertise> {
+    const claim = this.store.find((c) => c.expertise?.id === id);
+    if (!claim) return this.respond.fail(`Expertise ${id} introuvable`, 404);
+    const expertise: Expertise = { ...draft, id };
+    this.store = this.store.map((c) => (c.id === claim.id ? { ...c, expertise } : c));
+    return this.respond.ok(expertise);
+  }
+
+  removeExpertise(id: number): Observable<void> {
+    const claim = this.store.find((c) => c.expertise?.id === id);
+    if (!claim) return this.respond.fail(`Expertise ${id} introuvable`, 404);
+    this.store = this.store.map((c) => (c.id === claim.id ? { ...c, expertise: null } : c));
+    return this.respond.ok(undefined);
   }
 }

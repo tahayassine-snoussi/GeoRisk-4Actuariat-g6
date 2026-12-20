@@ -1,0 +1,254 @@
+<app-page-header
+  eyebrow="Administration"
+  title="Gestion des sinistres"
+  subtitle="Confirmez les déclarations, gérez l'expertise, acceptez ou refusez, puis enregistrez l'indemnisation."
+>
+  <a mat-stroked-button routerLink="..">
+    <mat-icon>arrow_back</mat-icon>
+    Mes sinistres
+  </a>
+</app-page-header>
+
+<!-- ===== Search + recheck ===== -->
+<div class="admin-toolbar">
+  <label class="search">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <span class="visually-hidden">Rechercher un sinistre</span>
+    <input
+      type="search"
+      placeholder="Numéro, contrat, propriétaire, zone…"
+      [value]="query()"
+      (input)="onSearch($event)"
+      autocomplete="off"
+    />
+  </label>
+
+  <button
+    mat-stroked-button
+    type="button"
+    [disabled]="rechecking() || pendingCount() === 0"
+    [matTooltip]="
+      pendingCount() === 0
+        ? 'Aucun sinistre en attente de vérification'
+        : 'Revérifier tout de suite les contrats auprès de policy-service'
+    "
+    (click)="recheck()"
+  >
+    <mat-icon>sync</mat-icon>
+    Revérifier les contrats ({{ pendingCount() }})
+  </button>
+</div>
+
+<div class="chips" role="group" aria-label="Filtrer par état">
+  @for (f of filters; track f.value) {
+    <button
+      type="button"
+      class="chip"
+      [class.active]="filter() === f.value"
+      [attr.aria-pressed]="filter() === f.value"
+      (click)="filter.set(f.value)"
+    >
+      {{ f.label }}
+      <span class="chip__count">{{ counts()[f.value] }}</span>
+    </button>
+  }
+</div>
+
+@if (actionError(); as message) {
+  <div class="alert" role="alert">
+    <mat-icon>error</mat-icon>
+    <div>{{ message }}</div>
+  </div>
+}
+
+@if (loading()) {
+  <p class="gr-muted" aria-busy="true">Chargement des sinistres…</p>
+} @else if (loadError(); as message) {
+  <section class="state" role="alert">
+    <mat-icon>cloud_off</mat-icon>
+    <h2>Impossible de charger les sinistres</h2>
+    <p class="gr-muted">{{ message }}</p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="load()">Réessayer</button>
+  </section>
+} @else if (visible().length === 0) {
+  <section class="state"><h2>Aucun sinistre pour ce filtre</h2></section>
+} @else {
+  <div class="table-wrap">
+    <table>
+      <thead>
+      <tr>
+        <th>Sinistre</th>
+        <th>Propriétaire / contrat</th>
+        <th>Statut</th>
+        <th class="num">Estimé</th>
+        <th class="num">Accordé / payé</th>
+        <th>Expertise</th>
+        <th>Actions</th>
+      </tr>
+      </thead>
+      <tbody>
+        @for (c of visible(); track c.id) {
+          <tr [class.busy]="busyId() === c.id">
+            <td>
+              <strong class="claim-number">{{ c.claimNumber }}</strong>
+              <span class="sub">
+                <mat-icon>{{ originMeta[c.origin].icon }}</mat-icon>
+                {{ c.incidentDate | date: 'dd/MM/yyyy' }}
+              </span>
+            </td>
+            <td>
+              n° {{ c.proprietaireId }}
+              <span class="sub">contrat n° {{ c.policyId }}</span>
+            </td>
+            <td>
+              <span class="badge" [attr.data-tone]="statusMeta[c.status].tone">
+                <mat-icon>{{ statusMeta[c.status].icon }}</mat-icon>{{ statusMeta[c.status].label }}
+              </span>
+              @if (c.status === 'REJECTED' && c.rejectionReason) {
+                <span class="sub sub--danger">{{ c.rejectionReason }}</span>
+              }
+            </td>
+            <td class="num">{{ c.estimatedDamage | number: '1.0-2' }} TND</td>
+            <td class="num">
+              @if (c.paidAmount !== null) {
+                <span class="paid">{{ c.paidAmount | number: '1.0-2' }} TND</span>
+                <span class="sub">payé le {{ c.paidAt | date: 'dd/MM/yyyy' }}</span>
+              } @else if (c.approvedAmount !== null) {
+                {{ c.approvedAmount | number: '1.0-2' }} TND
+              } @else {
+                <span class="gr-muted">—</span>
+              }
+            </td>
+            <td>
+              <button
+                mat-button
+                type="button"
+                class="expertise-btn"
+                [class.has-expertise]="c.expertise"
+                [disabled]="busyId() === c.id"
+                (click)="openExpertise(c)"
+              >
+                <mat-icon>{{ c.expertise ? 'fact_check' : 'add_circle' }}</mat-icon>
+                {{ c.expertise ? 'Voir / modifier' : 'Ajouter' }}
+              </button>
+            </td>
+            <td>
+              <div class="actions">
+                @for (a of adminActions[c.status]; track a.label) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="busyId() === c.id || needsExpertise(c, a)"
+                    [matTooltip]="needsExpertise(c, a) ? 'Ajoutez d\'abord l\'expertise' : ''"
+                    (click)="run(c, a)"
+                  >
+                    <mat-icon>{{ a.icon }}</mat-icon>
+                    {{ a.label }}
+                  </button>
+                }
+                <button
+                  mat-icon-button
+                  type="button"
+                  matTooltip="Modifier les montants"
+                  aria-label="Modifier les montants"
+                  [disabled]="busyId() === c.id"
+                  (click)="open(c, 'edit')"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="danger"
+                  matTooltip="Supprimer"
+                  aria-label="Supprimer"
+                  [disabled]="busyId() === c.id"
+                  (click)="remove(c)"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </div>
+            </td>
+          </tr>
+
+          <!-- ===== Inline form: edit / accept / refuse / pay ===== -->
+          @if (isEditing(c)) {
+            <tr class="edit-row">
+              <td colspan="7">
+                <form class="inline-form" [formGroup]="form" (ngSubmit)="submit(c)" novalidate>
+                  @if (isEditing(c, 'edit')) {
+                    <mat-form-field>
+                      <mat-label>Dommages estimés (TND)</mat-label>
+                      <input matInput type="number" formControlName="estimatedDamage" step="0.01" />
+                      <mat-error>{{ err(form.controls.estimatedDamage) }}</mat-error>
+                    </mat-form-field>
+                  }
+                  @if (isEditing(c, 'edit') || isEditing(c, 'accept')) {
+                    <mat-form-field>
+                      <mat-label>Montant accordé (TND)</mat-label>
+                      <input matInput type="number" formControlName="approvedAmount" step="0.01" />
+                      @if (isEditing(c, 'accept')) {
+                        <mat-hint>Suggestion : {{ suggested(c) | number: '1.0-2' }} TND</mat-hint>
+                      }
+                      <mat-error>{{ err(form.controls.approvedAmount) }}</mat-error>
+                    </mat-form-field>
+                  }
+                  @if (isEditing(c, 'edit') || isEditing(c, 'pay')) {
+                    <mat-form-field>
+                      <mat-label>Montant payé (TND)</mat-label>
+                      <input matInput type="number" formControlName="paidAmount" step="0.01" />
+                      <mat-error>{{ err(form.controls.paidAmount) }}</mat-error>
+                    </mat-form-field>
+                  }
+                  @if (isEditing(c, 'edit') || isEditing(c, 'reject')) {
+                    <mat-form-field class="wide">
+                      <mat-label>Motif du refus</mat-label>
+                      <input matInput formControlName="rejectionReason" maxlength="500" />
+                      <mat-error>{{ err(form.controls.rejectionReason) }}</mat-error>
+                    </mat-form-field>
+                  }
+
+                  @if (isEditing(c, 'accept')) {
+                    <p class="calc">
+                      <mat-icon>calculate</mat-icon>
+                      min(dommages
+                      {{ c.expertise?.assessedDamage ?? c.estimatedDamage | number: '1.0-0' }} −
+                      franchise {{ c.deductible ?? 0 | number: '1.0-0' }} ; plafond
+                      {{ c.coverageLimit !== null ? (c.coverageLimit | number: '1.0-0') : '—' }})
+                    </p>
+                  }
+
+                  <div class="inline-form__buttons">
+                    <button mat-button type="button" (click)="editing.set(null)">Annuler</button>
+                    <button
+                      mat-flat-button
+                      class="gr-btn-accent"
+                      type="submit"
+                      [disabled]="busyId() === c.id"
+                    >
+                      <mat-icon>save</mat-icon>
+                      @switch (editing()?.mode) {
+                        @case ('accept') {
+                          Accepter
+                        }
+                        @case ('reject') {
+                          Refuser
+                        }
+                        @case ('pay') {
+                          Enregistrer le paiement
+                        }
+                        @default {
+                          Enregistrer
+                        }
+                      }
+                    </button>
+                  </div>
+                </form>
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+}

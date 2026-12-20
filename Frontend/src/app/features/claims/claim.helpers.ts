@@ -76,3 +76,77 @@ export function todayIso(): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Expert / admin ("Gestion des sinistres")
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * How an admin moves a claim forward. `direct`: one click (with confirmation).
+ * `accept` / `reject` / `pay`: opens a small form (amount or reason) before saving.
+ */
+export type AdminAction =
+  | { kind: 'direct'; target: ClaimStatus; label: string; icon: string }
+  | { kind: 'accept' | 'reject' | 'pay'; label: string; icon: string };
+
+/** Allowed next steps for each status (the life cycle of the dossier technique). */
+export const ADMIN_ACTIONS: Record<ClaimStatus, AdminAction[]> = {
+  PRE_OPENED: [
+    { kind: 'direct', target: 'DECLARED', label: 'Confirmer', icon: 'check' },
+    { kind: 'direct', target: 'DISMISSED', label: 'Classer sans suite', icon: 'block' },
+  ],
+  PENDING_CHECK: [], // handled by the backend job (or the "Revérifier" button)
+  DECLARED: [
+    { kind: 'direct', target: 'UNDER_EXPERTISE', label: "Lancer l'expertise", icon: 'engineering' },
+    { kind: 'direct', target: 'DISMISSED', label: 'Classer sans suite', icon: 'block' },
+  ],
+  UNDER_EXPERTISE: [
+    { kind: 'accept', label: 'Accepter', icon: 'task_alt' },
+    { kind: 'reject', label: 'Refuser', icon: 'cancel' },
+  ],
+  ACCEPTED: [{ kind: 'pay', label: 'Payer', icon: 'payments' }],
+  REJECTED: [],
+  DISMISSED: [],
+  PAID: [],
+};
+
+/** Filters of the admin table. */
+export type AdminFilter = 'ALL' | 'TODO' | 'UNDER_EXPERTISE' | 'ACCEPTED' | 'PAID' | 'CLOSED';
+
+export const ADMIN_FILTERS: {
+  value: AdminFilter;
+  label: string;
+  statuses: ClaimStatus[] | null;
+}[] = [
+  { value: 'ALL', label: 'Tous', statuses: null },
+  { value: 'TODO', label: 'À traiter', statuses: ['PRE_OPENED', 'PENDING_CHECK', 'DECLARED'] },
+  { value: 'UNDER_EXPERTISE', label: 'En expertise', statuses: ['UNDER_EXPERTISE'] },
+  { value: 'ACCEPTED', label: 'À payer', statuses: ['ACCEPTED'] },
+  { value: 'PAID', label: 'Indemnisés', statuses: ['PAID'] },
+  { value: 'CLOSED', label: 'Refusés / classés', statuses: ['REJECTED', 'DISMISSED'] },
+];
+
+/**
+ * Suggested indemnity: damage assessed by the expert (else the owner's estimate) minus the
+ * deductible, capped by the coverage limit, never negative. The admin can change it.
+ */
+export function suggestedIndemnity(claim: {
+  estimatedDamage: number;
+  coverageLimit: number | null;
+  deductible: number | null;
+  expertise: { assessedDamage: number | null } | null;
+}): number {
+  const damage = claim.expertise?.assessedDamage ?? claim.estimatedDamage ?? 0;
+  const net = Math.max(0, damage - (claim.deductible ?? 0));
+  return claim.coverageLimit !== null ? Math.min(net, claim.coverageLimit) : net;
+}
+
+/** Local date-time without time zone (yyyy-MM-ddTHH:mm:ss), the format of a Java LocalDateTime. */
+export function nowLocalIso(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  );
+}

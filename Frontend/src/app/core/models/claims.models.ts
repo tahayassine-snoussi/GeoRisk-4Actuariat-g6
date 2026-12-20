@@ -61,3 +61,13 @@ export interface ClaimDraft {
   incidentDate: string;
   estimatedDamage: number;
 }
+
+/** Body of POST /api/expertises/claim/{claimId} and PUT /api/expertises/{id} (expert / admin). */
+export interface ExpertiseDraft {
+  expertId: string | null;
+  /** ISO date (yyyy-MM-dd). */
+  visitDate: string | null;
+  cause: DamageCause;
+  assessedDamage: number | null;
+  findings: string | null;
+}
