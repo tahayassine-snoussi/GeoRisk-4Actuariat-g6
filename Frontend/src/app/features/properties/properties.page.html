@@ -208,6 +208,17 @@
             </p>
 
             <footer class="card__actions">
+              <!-- MS2 : souscription seulement pour un logement tarifé qui porte un devis -->
+              @if (p.statut === 'TARIFEE' && p.quoteId !== null) {
+                <a
+                  mat-flat-button
+                  class="gr-btn-accent"
+                  routerLink="/espace/contrats/souscrire"
+                  [queryParams]="{ proprieteId: p.idPropriete, quoteId: p.quoteId }"
+                >
+                  Souscrire
+                </a>
+              }
               <button mat-stroked-button type="button" (click)="edit(p)">
                 <mat-icon>edit</mat-icon>
                 Modifier

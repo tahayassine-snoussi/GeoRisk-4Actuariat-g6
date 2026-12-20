@@ -1,0 +1,409 @@
+=====================================================================
+ TESTS POSTMAN - policy-service (GeoRisk)
+=====================================================================
+
+PRÉPARATION
+  - Démarrer dans l'ordre : Keycloak (8080), RabbitMQ (5672 / 15672), Eureka (8761),
+    policy-service (8082), Gateway (8086).
+  - policy-service charge 6 polices de démo au démarrage (ids 1 à 6) :
+        id 1  POL-DEMO0001  ACTIVE     TUNIS-01   (avec 1 alerte ORANGE)
+        id 2  POL-DEMO0002  ACTIVE     TUNIS-01
+        id 3  POL-DEMO0003  ACTIVE     SFAX-02
+        id 4  POL-DEMO0004  PROPOSED   SOUSSE-01
+        id 5  POL-DEMO0005  EXPIRED    TUNIS-01
+        id 6  POL-DEMO0006  CANCELLED  NABEUL-01
+        quoteId de démo : 1001 à 1006
+  - Base URL utilisée ci-dessous : http://localhost:8082 (accès direct).
+    2e instance : http://localhost:8092 (mêmes données de démo).
+
+DANS POSTMAN (pour les requêtes avec body)
+  1. Choisir la méthode (POST ou PATCH) et coller l'URL.
+  2. Onglet "Body" -> "raw" -> choisir "JSON" dans la liste à droite.
+  3. Coller le body, puis cliquer sur "Send".
+  Les requêtes GET n'ont pas de body.
+
+SÉCURITÉ (Keycloak)
+  Toutes les requêtes /api/policies/** demandent un jeton, SAUF :
+    GET /api/policies/instance-info, /actuator/health, /v3/api-docs, /swagger-ui.
+  Les routes /internal/** restent sans jeton (appels Feign de claims-service,
+  non routées par le Gateway).
+  Rôles :
+    POST /api/policies/proposals, GET /api/policies, GET /api/policies/{id}
+                                         -> CLIENT ou ADMIN
+    PATCH /api/policies/{id}             -> ADMIN seulement
+  Sans jeton (ou jeton expiré) : 401 ApiError. Rôle insuffisant : 403 ApiError.
+
+FORMAT DES ERREURS (réponse JSON)
+  {
+    "timestamp": "...", "status": 400, "error": "Bad Request",
+    "message": "...", "path": "...",
+    "fieldErrors": [ { "field": "...", "message": "..." } ]   (si applicable)
+  }
+
+
+=====================================================================
+ 0. OBTENIR UN JETON (Keycloak)
+=====================================================================
+
+[T1] Jeton CLIENT
+  POST http://localhost:8080/realms/georisk/protocol/openid-connect/token
+  Body -> "x-www-form-urlencoded" (PAS raw / JSON) :
+      client_id   georisk-web
+      grant_type  password
+      username    <e-mail du compte CLIENT de test>
+      password    <mot de passe du compte CLIENT>
+  Attendu : 200, copier la valeur "access_token".
+  Dans Postman : onglet Tests de cette requête ->
+      pm.environment.set("clientToken", pm.response.json().access_token);
+
+[T2] Jeton ADMIN
+  Même requête avec le compte ADMIN de test.
+      pm.environment.set("adminToken", pm.response.json().access_token);
+
+  Utilisation : onglet "Authorization" -> Type "Bearer Token" -> {{clientToken}}
+  ou {{adminToken}}. C'est équivalent à l'en-tête :
+      Authorization: Bearer <jwt>
+  Le jeton expire vite (5 min par défaut dans Keycloak) : refaire T1 / T2 si 401.
+
+[T3] Sans jeton
+  GET  http://localhost:8082/api/policies/1
+  Attendu : 401 ApiError "Authentification requise : jeton absent, invalide ou expiré"
+
+[T4] CLIENT sur une route ADMIN
+  PATCH http://localhost:8082/api/policies/2
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body : { "annualPremium": 1300 }
+  Attendu : 403 ApiError "Accès refusé : rôle insuffisant pour cette opération"
+
+[T5] ADMIN sur la même route
+  Même requête avec Authorization: Bearer {{adminToken}}
+  Attendu : 200
+
+
+=====================================================================
+ A. SANTÉ (Actuator) - sur le port du service, jamais via le Gateway
+=====================================================================
+
+[A1] Health et indicateur personnalisé
+  GET  http://localhost:8082/actuator/health
+  Body : aucun
+  Attendu : 200, "status": "UP", composant "policyPortfolio" avec :
+            totalPolicies: 6, proposed: 1, active: 3, refused: 0,
+            expired: 1, cancelled: 1
+
+[A2] Info (protégé)
+  GET  http://localhost:8082/actuator/info
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body : aucun
+  Attendu : 200, "Policy Service", version 1.0.0 (401 sans jeton)
+
+
+=====================================================================
+ B. LECTURE : /api/policies
+=====================================================================
+
+[B1] Police existante
+  GET  http://localhost:8082/api/policies/1
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body : aucun
+  Attendu : 200, JSON de la police POL-DEMO0001
+
+[B2] Police inexistante
+  GET  http://localhost:8082/api/policies/9999
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body : aucun
+  Attendu : 404 en JSON (ApiError), message "Police introuvable : 9999"
+
+[B3] Identifiant invalide (texte)
+  GET  http://localhost:8082/api/policies/abc
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body : aucun
+  Attendu : 400, message "Le paramètre 'id' a une valeur invalide : 'abc'"
+
+[B4] URL inconnue
+  GET  http://localhost:8082/api/inconnu
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body : aucun
+  Attendu : 404 en JSON (et non 500)
+
+[B6] Lister les polices (ajout hors slides, pour l'interface)
+  GET  http://localhost:8082/api/policies
+  En-tête : Authorization: Bearer {{clientToken}}
+  Filtres optionnels : ?proprietaireId=1  ?proprieteId=1  ?status=ACTIVE  ?zoneId=TUNIS-01
+  Exemple : GET http://localhost:8082/api/policies?proprietaireId=1&status=ACTIVE
+  Attendu : 200, polices 2 puis 1 (tri par id décroissant), chacune avec
+            "alertFlags" (alertes actives seulement : la 1 a ALERT-DEMO-001 pendant 3 jours
+            après le premier chargement des données de démo)
+  ?status=FOO -> 400 avec la liste des valeurs acceptées
+
+[B5] Info instance (démo du load balancing) : PUBLIQUE, sans jeton
+  GET  http://localhost:8082/api/policies/instance-info
+  Body : aucun
+  Attendu : 200, {"service":"policy-service","port":"8082"}
+
+
+=====================================================================
+ C. CRÉATION : POST /api/policies/proposals
+=====================================================================
+
+[C1] Création valide  (changer quoteId à chaque nouvel essai)
+  POST http://localhost:8082/api/policies/proposals
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body (raw / JSON) :
+  {
+    "proprieteId": 1,
+    "proprietaireId": 1,
+    "quoteId": 2001,
+    "zoneId": "TUNIS-01",
+    "insuredValue": 250000,
+    "annualPremium": 1200,
+    "coverageLimit": 200000,
+    "deductible": 500,
+    "hazard": "FLOOD",
+    "startDate": "2026-12-01",
+    "endDate": "2027-12-01"
+  }
+  Attendu : 201, "status": "PROPOSED", "policyNumber": "POL-XXXXXXXX"
+  (Renvoyer le même body : 409 car quoteId déjà utilisé.)
+
+[C2] endDate avant startDate
+  POST http://localhost:8082/api/policies/proposals
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body (raw / JSON) :
+  {
+    "proprieteId": 1,
+    "proprietaireId": 1,
+    "quoteId": 2002,
+    "zoneId": "TUNIS-01",
+    "insuredValue": 250000,
+    "annualPremium": 1200,
+    "coverageLimit": 200000,
+    "deductible": 500,
+    "hazard": "FLOOD",
+    "startDate": "2027-12-01",
+    "endDate": "2026-12-01"
+  }
+  Attendu : 400, fieldErrors contient "endDateAfterStartDate"
+
+[C3] insuredValue négatif et zoneId vide
+  POST http://localhost:8082/api/policies/proposals
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body (raw / JSON) :
+  {
+    "proprieteId": 1,
+    "proprietaireId": 1,
+    "quoteId": 2003,
+    "zoneId": "",
+    "insuredValue": -5,
+    "annualPremium": 1200,
+    "coverageLimit": 200000,
+    "deductible": 500,
+    "hazard": "FLOOD",
+    "startDate": "2026-12-01",
+    "endDate": "2027-12-01"
+  }
+  Attendu : 400, fieldErrors avec 2 entrées (insuredValue et zoneId)
+
+[C4] Valeur d'énumération invalide
+  POST http://localhost:8082/api/policies/proposals
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body (raw / JSON) :
+  {
+    "proprieteId": 1,
+    "proprietaireId": 1,
+    "quoteId": 2004,
+    "zoneId": "TUNIS-01",
+    "insuredValue": 250000,
+    "annualPremium": 1200,
+    "coverageLimit": 200000,
+    "deductible": 500,
+    "hazard": "FIRE",
+    "startDate": "2026-12-01",
+    "endDate": "2027-12-01"
+  }
+  Attendu : 400, "Corps de requête illisible : JSON mal formé, valeur
+            d'énumération ou date incorrecte"
+
+[C5] JSON mal formé
+  POST http://localhost:8082/api/policies/proposals
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body (raw / JSON) :
+  { "proprieteId": 1,
+  Attendu : 400, même message que C4
+
+[C6] quoteId déjà utilisé (police de démo 1001)
+  POST http://localhost:8082/api/policies/proposals
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body (raw / JSON) :
+  {
+    "proprieteId": 1,
+    "proprietaireId": 1,
+    "quoteId": 1001,
+    "zoneId": "TUNIS-01",
+    "insuredValue": 250000,
+    "annualPremium": 1200,
+    "coverageLimit": 200000,
+    "deductible": 500,
+    "hazard": "FLOOD",
+    "startDate": "2026-12-01",
+    "endDate": "2027-12-01"
+  }
+  Attendu : 409, "Une police existe déjà pour ce devis"
+
+
+=====================================================================
+ D. MODIFICATION : PATCH /api/policies/{id}
+=====================================================================
+
+[D1] Modification valide
+  PATCH http://localhost:8082/api/policies/2
+  En-tête : Authorization: Bearer {{adminToken}}
+  Body (raw / JSON) :
+  {
+    "annualPremium": 1300
+  }
+  Attendu : 200, "annualPremium": 1300
+
+[D2] Body vide
+  PATCH http://localhost:8082/api/policies/1
+  En-tête : Authorization: Bearer {{adminToken}}
+  Body (raw / JSON) :
+  {}
+  Attendu : 400, "Au moins un champ doit être renseigné (annualPremium,
+            coverageLimit, deductible, status)"
+
+[D3] Prime négative
+  PATCH http://localhost:8082/api/policies/1
+  En-tête : Authorization: Bearer {{adminToken}}
+  Body (raw / JSON) :
+  {
+    "annualPremium": -1
+  }
+  Attendu : 400, fieldErrors : "annualPremium doit être strictement positif"
+
+[D4] Police expirée (id 5 = EXPIRED)
+  PATCH http://localhost:8082/api/policies/5
+  En-tête : Authorization: Bearer {{adminToken}}
+  Body (raw / JSON) :
+  {
+    "annualPremium": 900
+  }
+  Attendu : 409, "Police EXPIRED : modification impossible"
+
+[D4b] Transitions de statut (ADMIN)
+  Autorisées : PROPOSED -> ACTIVE, REFUSED ou CANCELLED ; ACTIVE -> CANCELLED ou EXPIRED.
+  REFUSED, EXPIRED et CANCELLED sont terminaux (409).
+  PATCH http://localhost:8082/api/policies/1   (ACTIVE)
+  En-tête : Authorization: Bearer {{adminToken}}
+  Body : { "status": "PROPOSED" }
+  Attendu : 409 "Transition de statut interdite : ACTIVE vers PROPOSED (autorisées : [EXPIRED, CANCELLED])"
+
+[D4c] Émission d'une police et événement policy.issued
+  1. Créer une proposition (C1, nouveau quoteId) avec un proprieteId qui existe dans
+     property-service, noter son id.
+  2. PATCH http://localhost:8082/api/policies/{id}
+     En-tête : Authorization: Bearer {{adminToken}}
+     Body : { "status": "ACTIVE" }
+     Attendu : 200, "status": "ACTIVE"
+  3. Log policy-service : "policy.issued publié : eventId=..., policy=..."
+     RabbitMQ (http://localhost:15672, guest/guest) : échange georisk.events,
+     file property.policy.issued consommée (0 message en attente, rien en DLQ).
+     Log property-service : "policy.issued reçu : policy=..., propriete=..."
+     GET /api/proprietes/{proprieteId} : statut ASSUREE.
+  Les polices de démo (1 à 6) n'ont jamais publié d'événement.
+
+[D5] Police inexistante
+  PATCH http://localhost:8082/api/policies/9999
+  En-tête : Authorization: Bearer {{adminToken}}
+  Body (raw / JSON) :
+  {
+    "annualPremium": 900
+  }
+  Attendu : 404
+
+
+=====================================================================
+ E. ROUTES INTERNES : /internal/policies  (appels entre services)
+=====================================================================
+  Sans jeton : claims-service les appelle par Feign sans transmettre de jeton.
+
+[E1] Polices actives d'une zone
+  GET  http://localhost:8082/internal/policies?zoneId=TUNIS-01&status=ACTIVE
+  Body : aucun
+  Attendu : 200, tableau avec les polices 1 et 2
+
+[E2] zoneId manquant
+  GET  http://localhost:8082/internal/policies?status=ACTIVE
+  Body : aucun
+  Attendu : 400, "Le paramètre 'zoneId' est obligatoire"
+
+[E3] Statut invalide
+  GET  http://localhost:8082/internal/policies?zoneId=TUNIS-01&status=FOO
+  Body : aucun
+  Attendu : 400, la liste des valeurs acceptées est affichée
+            ([PROPOSED, ACTIVE, REFUSED, EXPIRED, CANCELLED])
+
+[E4] Couverture d'une police
+  GET  http://localhost:8082/internal/policies/1/coverage
+  Body : aucun
+  Attendu : 200 (policyId, coverageLimit, deductible, status, startDate, endDate)
+
+[E5] Couverture d'une police inexistante
+  GET  http://localhost:8082/internal/policies/999/coverage
+  Body : aucun
+  Attendu : 404
+
+
+=====================================================================
+ F. VIA LE GATEWAY (port 8086)
+=====================================================================
+  Le Gateway ne route que /api/policies/** vers policy-service.
+
+[F1] Lecture via le Gateway
+  GET  http://localhost:8086/api/policies/1
+  En-tête : Authorization: Bearer {{clientToken}}
+  Attendu : 200 (même réponse qu'en B1)
+
+[F2] Erreur métier via le Gateway (le circuit ne doit pas s'ouvrir)
+  GET  http://localhost:8086/api/policies/9999
+  En-tête : Authorization: Bearer {{clientToken}}
+  Attendu : 404 JSON (ApiError) ; /actuator/circuitbreakers : policyCB reste CLOSED
+
+[F3] Création via le Gateway
+  POST http://localhost:8086/api/policies/proposals
+  En-tête : Authorization: Bearer {{clientToken}}
+  Body : celui de C1 avec un nouveau quoteId (ex. 2101)
+  Attendu : 201
+
+[F3b] Sécurité via le Gateway (le Gateway transmet l'en-tête Authorization)
+  GET  http://localhost:8086/api/policies/1  sans jeton        -> 401
+  PATCH http://localhost:8086/api/policies/2 avec clientToken  -> 403
+  PATCH http://localhost:8086/api/policies/2 avec adminToken   -> 200
+
+[F4] Répartition entre 2 instances (envoyer 6 à 10 fois)
+  GET  http://localhost:8086/api/policies/instance-info
+  Attendu : le champ "port" alterne entre 8082 et 8092
+
+[F5] Routes internes NON exposées
+  GET  http://localhost:8086/internal/policies/1/coverage
+  Attendu : 404 (le Gateway ne route pas /internal/**)
+
+[F6] Circuit Breaker
+  1. Arrêter policy-service.
+  2. Envoyer 4 à 6 fois : GET http://localhost:8086/api/policies/instance-info
+     Attendu : message de fallback "Service Policy temporairement indisponible"
+  3. GET http://localhost:8086/actuator/circuitbreakers
+     Attendu : policyCB en OPEN
+  4. Relancer policy-service, attendre 15 secondes, renvoyer 2 requêtes
+     Attendu : HALF_OPEN puis CLOSED, la vraie réponse revient
+
+
+=====================================================================
+ RAPPELS
+=====================================================================
+  - /actuator/... se teste sur le port du service (8082 / 8092), pas via le Gateway.
+  - Chaque création valide (POST) demande un quoteId jamais utilisé.
+  - Base H2 en fichier (~/georisk-data/policydb) : les 6 polices de démo ne sont
+    chargées que si la base est vide. Pour repartir de zéro, arrêter le service et
+    supprimer ~/georisk-data/policydb.mv.db.
+  - Un 401 sur une route protégée = jeton absent ou expiré : refaire T1 / T2.

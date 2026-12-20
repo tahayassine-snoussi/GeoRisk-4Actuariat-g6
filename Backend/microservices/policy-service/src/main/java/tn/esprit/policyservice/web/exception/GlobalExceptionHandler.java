@@ -9,6 +9,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -17,6 +22,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import tn.esprit.policyservice.security.SecurityErrorHandlers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -93,6 +99,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleIntegrity(DataIntegrityViolationException ex,
                                                     HttpServletRequest request) {
         return build(409, "Conflit : une valeur unique (policyNumber, quoteId) existe déjà", request, null);
+    }
+
+    // @PreAuthorize refusé (rôle insuffisant) : sans ce handler, handleOther renverrait 500
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth instanceof AnonymousAuthenticationToken) {
+            return build(401, SecurityErrorHandlers.UNAUTHORIZED_MESSAGE, request, null);
+        }
+        return build(403, SecurityErrorHandlers.FORBIDDEN_MESSAGE, request, null);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiError> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
+        return build(401, SecurityErrorHandlers.UNAUTHORIZED_MESSAGE, request, null);
     }
 
     // ResponseStatusException (404, 409 du service) et erreurs MVC standard (404 URL inconnue, 405, 415)

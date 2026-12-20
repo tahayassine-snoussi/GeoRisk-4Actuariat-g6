@@ -26,6 +26,9 @@ public class Policy {
     private Long proprieteId;
     private Long proprietaireId;
 
+    /** Identifiant Keycloak (claim sub du JWT) du client qui a créé la proposition. */
+    private String keycloakUserId;
+
     @Column(unique = true)
     private Long quoteId;
 
