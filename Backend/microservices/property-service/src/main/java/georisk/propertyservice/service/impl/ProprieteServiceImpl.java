@@ -276,4 +276,5 @@ public class ProprieteServiceImpl implements IProprieteService {
         log.info("quote.expired : propriété {} remise en ENREGISTREE", proprieteId);
     }
 
+
 }

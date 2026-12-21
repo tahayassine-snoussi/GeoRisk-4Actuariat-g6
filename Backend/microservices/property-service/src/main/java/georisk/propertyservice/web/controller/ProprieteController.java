@@ -7,6 +7,7 @@ import georisk.propertyservice.service.interfaces.AccountService;
 import georisk.propertyservice.service.interfaces.IProprieteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -17,6 +18,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/proprietes")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('CLIENT','ADMIN')")
 public class ProprieteController {
 
     private final IProprieteService service;
@@ -100,5 +102,12 @@ public class ProprieteController {
     public Propriete redemanderDevis(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
         owned(id, accounts.currentOwner(jwt));      // 404 si ce n'est pas sa propriété
         return service.redemanderDevis(id);
+    }
+
+    /** Admin uniquement : les logements d'un propriétaire donné. */
+    @GetMapping("/admin/proprietaire/{idProprietaire}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<Propriete> getByProprietaireForAdmin(@PathVariable Long idProprietaire) {
+        return service.getByProprietaire(idProprietaire);
     }
 }

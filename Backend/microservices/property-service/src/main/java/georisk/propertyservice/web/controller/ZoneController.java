@@ -4,6 +4,7 @@ import georisk.propertyservice.client.ZoneDto;
 import georisk.propertyservice.service.interfaces.IZoneService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -12,6 +13,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/proprietes/zones")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('CLIENT','ADMIN')")
 public class ZoneController {
 
     private final IZoneService zoneService;

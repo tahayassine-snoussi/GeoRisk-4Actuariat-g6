@@ -5,6 +5,7 @@ import georisk.propertyservice.service.interfaces.AccountService;
 import georisk.propertyservice.service.interfaces.IProprietaireService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -20,8 +21,9 @@ public class ProprietaireController {
     private final IProprietaireService service;
     private final AccountService accounts;
 
-    /** Admin uniquement (voir SecurityConfig). */
+    /** Admin uniquement. */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public List<Proprietaire> getAll() {
         return service.getAll();
     }
@@ -41,9 +43,10 @@ public class ProprietaireController {
         return service.getByKeycloakUserId(keycloakUserId);
     }
 
-    /** Admin uniquement (voir SecurityConfig). Les utilisateurs passent par /register. */
+    /** Admin uniquement. Les utilisateurs passent par /register. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN')")
     public Proprietaire create(@RequestBody Proprietaire proprietaire) {
         return service.create(proprietaire);
     }
@@ -55,9 +58,10 @@ public class ProprietaireController {
         return service.update(id, proprietaire);
     }
 
-    /** Admin uniquement (voir SecurityConfig). */
+    /** Admin uniquement. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('ADMIN')")
     public void delete(@PathVariable Long id) {
         service.delete(id);
     }
