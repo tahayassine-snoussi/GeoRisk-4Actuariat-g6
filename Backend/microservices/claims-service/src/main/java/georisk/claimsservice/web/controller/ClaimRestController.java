@@ -65,7 +65,28 @@ public class ClaimRestController {
         return claimService.retrieveClaimDetails(id, CurrentUser.from(auth));
     }
 
+    // Pré-sinistre ouvert par une alerte : le propriétaire le confirme (PRE_OPENED -> DECLARED)
+    @PatchMapping("/{id}/confirm")
+    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    public Claim confirmPreClaim(@PathVariable Long id, JwtAuthenticationToken auth) {
+        return claimService.confirmPreClaim(id, CurrentUser.from(auth));
+    }
+
+    // ... ou l'écarte (PRE_OPENED -> DISMISSED) : publie claim.preclaim.dismissed vers MS5
+    @PatchMapping("/{id}/dismiss")
+    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    public Claim dismissPreClaim(@PathVariable Long id, JwtAuthenticationToken auth) {
+        return claimService.dismissPreClaim(id, CurrentUser.from(auth));
+    }
+
     // ------------------------------ ADMIN uniquement ------------------------------
+
+    // Paiement simulé (ACCEPTED -> PAID) : publie claim.settled vers MS5
+    @PatchMapping("/{id}/pay")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Claim payClaim(@PathVariable Long id) {
+        return claimService.payClaim(id);
+    }
 
     @GetMapping("/proprietaire/{proprietaireId}")
     @PreAuthorize("hasRole('ADMIN')")

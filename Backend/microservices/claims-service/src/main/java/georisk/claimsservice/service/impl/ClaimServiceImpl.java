@@ -8,6 +8,8 @@ import georisk.claimsservice.client.ProprietaireRef;
 import georisk.claimsservice.domain.entities.Claim;
 import georisk.claimsservice.domain.enums.ClaimOrigin;
 import georisk.claimsservice.domain.enums.ClaimStatus;
+import georisk.claimsservice.messaging.ClaimEventPublisher;
+import georisk.claimsservice.messaging.HazardAlertIssuedEvent;
 import georisk.claimsservice.repository.ClaimRepository;
 import georisk.claimsservice.security.CurrentUser;
 import georisk.claimsservice.service.interfaces.IClaimService;
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.List;
 import java.util.UUID;
@@ -34,6 +37,7 @@ public class ClaimServiceImpl implements IClaimService {
     private final ClaimRepository claimRepository;
     private final PolicyClient policyClient;
     private final PropertyClient propertyClient;
+    private final ClaimEventPublisher eventPublisher;
 
     // ------------------------------------------------------------------
     // CRUD
@@ -155,6 +159,7 @@ public class ClaimServiceImpl implements IClaimService {
     @Override
     public Claim updateClaim(Long id, Claim claim) {
         Claim existing = retrieveClaim(id);
+        ClaimStatus previousStatus = existing.getStatus();
 
         // claimNumber et expertise ne sont jamais modifiés par un update
         existing.setPolicyId(claim.getPolicyId());
@@ -175,7 +180,92 @@ public class ClaimServiceImpl implements IClaimService {
         if (claim.getStatus() != null) {
             existing.setStatus(claim.getStatus());
         }
-        return claimRepository.save(existing);
+        if (existing.getStatus() == ClaimStatus.PAID && existing.getPaidAt() == null) {
+            existing.setPaidAt(LocalDateTime.now());
+        }
+        Claim saved = claimRepository.save(existing);
+        // Changement de statut fait par l'ADMIN avec PUT : publier les mêmes événements que les PATCH
+        publishStatusEvent(previousStatus, saved);
+        return saved;
+    }
+
+    // ------------------------------------------------------------------
+    // Cycle de vie : confirmer / écarter un pré-sinistre, payer
+    // ------------------------------------------------------------------
+
+    @Override
+    public Claim confirmPreClaim(Long id, CurrentUser user) {
+        Claim claim = retrieveClaim(id, user); // 404 si ce n'est pas son sinistre
+        requireStatus(claim, ClaimStatus.PRE_OPENED, "confirmé");
+        claim.setStatus(ClaimStatus.DECLARED);
+        return claimRepository.save(claim);
+    }
+
+    @Override
+    public Claim dismissPreClaim(Long id, CurrentUser user) {
+        Claim claim = retrieveClaim(id, user);
+        requireStatus(claim, ClaimStatus.PRE_OPENED, "écarté");
+        claim.setStatus(ClaimStatus.DISMISSED);
+        Claim saved = claimRepository.save(claim);
+        eventPublisher.publishPreclaimDismissed(saved); // après l'enregistrement en base
+        return saved;
+    }
+
+    /** Paiement simulé (dossier technique) : ACCEPTED -> PAID, montant payé = montant accordé. */
+    @Override
+    public Claim payClaim(Long id) {
+        Claim claim = retrieveClaim(id);
+        requireStatus(claim, ClaimStatus.ACCEPTED, "payé");
+        if (claim.getApprovedAmount() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le sinistre " + id + " n'a pas de montant accordé (approvedAmount)");
+        }
+        claim.setPaidAmount(claim.getApprovedAmount());
+        claim.setPaidAt(LocalDateTime.now());
+        claim.setStatus(ClaimStatus.PAID);
+        Claim saved = claimRepository.save(claim);
+        eventPublisher.publishClaimSettled(saved); // après l'enregistrement en base
+        return saved;
+    }
+
+    // ------------------------------------------------------------------
+    // Communication asynchrone : hazard.alert.issued (niveau RED)
+    // ------------------------------------------------------------------
+
+    /**
+     * Un pré-sinistre PRE_OPENED par police ACTIVE de la zone (appel S7).
+     * Idempotent : le même message reçu 2 fois (ou ORANGE puis RED) ne crée pas de doublon.
+     * Si policy-service est indisponible, l'exception Feign remonte au listener :
+     * le message est rejoué 3 fois puis envoyé dans la file d'erreurs (DLQ).
+     */
+    @Override
+    public int openPreClaims(HazardAlertIssuedEvent event) {
+        List<PolicyDto> policies = policyClient.getPolicies(event.zoneId(), "ACTIVE"); // S7
+        LocalDate incidentDate = event.validFrom() != null
+                ? event.validFrom().toLocalDate()
+                : LocalDate.now();
+
+        int created = 0;
+        for (PolicyDto policy : policies) {
+            if (claimRepository.existsByAlertIdAndPolicyId(event.alertId(), policy.id())) {
+                continue; // déjà ouvert pour ce couple (alerte, police)
+            }
+            Claim claim = new Claim();
+            claim.setClaimNumber(generateClaimNumber());
+            claim.setPolicyId(policy.id());
+            claim.setProprietaireId(policy.proprietaireId());
+            claim.setKeycloakUserId(policy.keycloakUserId()); // pour « Mes sinistres » (null si MS2 ne l'envoie pas)
+            claim.setZoneId(event.zoneId());
+            claim.setAlertId(event.alertId());
+            claim.setOrigin(ClaimOrigin.ALERT_PREOPEN);
+            claim.setIncidentDate(incidentDate);
+            claim.setCoverageLimit(policy.coverageLimit());   // R6
+            claim.setDeductible(policy.deductible());
+            claim.setStatus(ClaimStatus.PRE_OPENED);
+            claimRepository.save(claim);
+            created++;
+        }
+        return created;
     }
 
     @Override
@@ -320,10 +410,32 @@ public class ClaimServiceImpl implements IClaimService {
         return null;
     }
 
-    /** R6 : copie du plafond et de la franchise de la police dans le sinistre. */
+    /** 409 si le sinistre n'est pas dans le statut attendu pour cette action. */
+    private void requireStatus(Claim claim, ClaimStatus expected, String action) {
+        if (claim.getStatus() != expected) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le sinistre " + claim.getId() + " ne peut pas être " + action
+                            + " : statut " + claim.getStatus() + " (attendu : " + expected + ")");
+        }
+    }
+
+    /** Événements RabbitMQ selon le changement de statut (utilisé par le PUT ADMIN). */
+    private void publishStatusEvent(ClaimStatus previous, Claim claim) {
+        if (previous != ClaimStatus.PAID && claim.getStatus() == ClaimStatus.PAID) {
+            eventPublisher.publishClaimSettled(claim);
+        } else if (previous == ClaimStatus.PRE_OPENED && claim.getStatus() == ClaimStatus.DISMISSED) {
+            eventPublisher.publishPreclaimDismissed(claim);
+        }
+    }
+
+    /** R6 : copie du plafond et de la franchise (et de la zone) de la police dans le sinistre. */
     private void applyCoverage(Claim claim, CoverageDto coverage) {
         claim.setCoverageLimit(coverage.coverageLimit());
         claim.setDeductible(coverage.deductible());
+        // Zone de la police : MS5 en a besoin pour claim.settled et claim.preclaim.dismissed
+        if ((claim.getZoneId() == null || claim.getZoneId().isBlank()) && coverage.zoneId() != null) {
+            claim.setZoneId(coverage.zoneId());
+        }
     }
 
     /** policy-service arrêté, absent d'Eureka, trop lent ou en erreur serveur. */
