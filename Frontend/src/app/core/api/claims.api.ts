@@ -11,12 +11,12 @@ import { Claim, ClaimDraft, Expertise, ExpertiseDraft } from '../models';
  * Components depend on this abstract class only; the implementation is chosen in api.providers.ts.
  *
  * Owner ("Mes sinistres"):
- *   GET    /api/claims/proprietaire/{id} -> claims of an owner, most recent first
+ *   GET    /api/claims/mine              -> claims of the logged-in user (read in the token)
  *   GET    /api/claims/{id}              -> one claim (with its expertise)
  *   POST   /api/claims                   -> declaration (checked with policy-service, S6)
  *
  * Expert / admin ("Gestion des sinistres"):
- *   GET    /api/claims                   -> every claim
+ *   GET    /api/claims                   -> every claim (ADMIN) / own claims (CLIENT)
  *   PUT    /api/claims/{id}              -> replaces the editable fields (status, amounts, reason…)
  *   DELETE /api/claims/{id}              -> deletes the claim and its expertise (cascade)
  *   POST   /api/claims/pending-check     -> re-checks the PENDING_CHECK claims now
@@ -47,8 +47,9 @@ export class HttpClaimsApi extends ClaimsApi {
   private readonly base = API_ROUTES.claims.claims;
   private readonly expertises = API_ROUTES.claims.expertises;
 
-  listByOwner(proprietaireId: number): Observable<Claim[]> {
-    return this.http.get<Claim[]>(`${this.base}/proprietaire/${proprietaireId}`);
+  /** The backend reads the owner in the Keycloak token: the id is only used by the mock. */
+  listByOwner(_proprietaireId: number): Observable<Claim[]> {
+    return this.http.get<Claim[]>(`${this.base}/mine`);
   }
 
   get(id: number): Observable<Claim> {
