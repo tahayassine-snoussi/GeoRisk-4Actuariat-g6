@@ -3,10 +3,13 @@ package georisk.claimsservice.service.impl;
 import feign.FeignException;
 import feign.RetryableException;
 import georisk.claimsservice.client.PolicyClient;
+import georisk.claimsservice.client.PropertyClient;
+import georisk.claimsservice.client.ProprietaireRef;
 import georisk.claimsservice.domain.entities.Claim;
 import georisk.claimsservice.domain.enums.ClaimOrigin;
 import georisk.claimsservice.domain.enums.ClaimStatus;
 import georisk.claimsservice.repository.ClaimRepository;
+import georisk.claimsservice.security.CurrentUser;
 import georisk.claimsservice.service.interfaces.IClaimService;
 import georisk.claimsservice.web.dto.ClaimDetailsResponse;
 import georisk.claimsservice.web.dto.CoverageDto;
@@ -21,6 +24,7 @@ import java.time.LocalDate;
 import java.time.Year;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -29,14 +33,33 @@ public class ClaimServiceImpl implements IClaimService {
 
     private final ClaimRepository claimRepository;
     private final PolicyClient policyClient;
+    private final PropertyClient propertyClient;
 
     // ------------------------------------------------------------------
     // CRUD
     // ------------------------------------------------------------------
 
     @Override
-    public List<Claim> retrieveAllClaims() {
-        return claimRepository.findAll();
+    public List<Claim> retrieveAllClaims(CurrentUser user) {
+        // ADMIN : tout ; CLIENT : seulement ses sinistres (claim "sub" du jeton)
+        return user.admin()
+                ? claimRepository.findAllByOrderByIdDesc()
+                : claimRepository.findByKeycloakUserIdOrderByIdDesc(user.keycloakUserId());
+    }
+
+    @Override
+    public List<Claim> retrieveMyClaims(CurrentUser user) {
+        return claimRepository.findByKeycloakUserIdOrderByIdDesc(user.keycloakUserId());
+    }
+
+    @Override
+    public Claim retrieveClaim(Long id, CurrentUser user) {
+        Claim claim = retrieveClaim(id); // 404 si absent
+        if (!user.admin() && !user.keycloakUserId().equals(claim.getKeycloakUserId())) {
+            // 404 et non 403 : on ne révèle pas qu'un sinistre d'un autre client existe
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Claim " + id + " introuvable");
+        }
+        return claim;
     }
 
     @Override
@@ -54,10 +77,11 @@ public class ClaimServiceImpl implements IClaimService {
      * R4 - la police doit être ACTIVE                                     -> 409
      * R5 - la date du sinistre doit être dans la période de la police     -> 409
      * R6 - plafond et franchise sont recopiés depuis la police (pas du client)
+     * R7 - le propriétaire vient du jeton pour un CLIENT (jamais du corps), du corps pour un ADMIN
      * Repli : policy-service indisponible -> sinistre enregistré en PENDING_CHECK
      */
     @Override
-    public Claim addClaim(Claim claim) {
+    public Claim addClaim(Claim claim, CurrentUser user) {
         claim.setId(null);
 
         // R1 : pas de sinistre dans le futur
@@ -81,6 +105,9 @@ public class ClaimServiceImpl implements IClaimService {
                     "Un sinistre existe déjà pour l'alerte " + claim.getAlertId()
                             + " et la police " + claim.getPolicyId());
         }
+
+        // R7 : rattacher le sinistre à son propriétaire (idProprietaire + keycloakUserId)
+        assignOwner(claim, user);
 
         if (claim.getOrigin() == null) {
             claim.setOrigin(claim.getAlertId() != null
@@ -173,11 +200,12 @@ public class ClaimServiceImpl implements IClaimService {
     }
 
     @Override
-    public ClaimDetailsResponse retrieveClaimDetails(Long id) {
-        Claim claim = retrieveClaim(id);
+    public ClaimDetailsResponse retrieveClaimDetails(Long id, CurrentUser user) {
+        Claim claim = retrieveClaim(id, user);
         CoverageDto coverage = policyClient.getCoverage(claim.getPolicyId());
         return new ClaimDetailsResponse(claim, coverage);
     }
+
     @Override
     public List<Claim> retrieveClaimsByProprietaire(Long proprietaireId) {
         return claimRepository.findByProprietaireIdOrderByIdDesc(proprietaireId);
@@ -228,6 +256,54 @@ public class ClaimServiceImpl implements IClaimService {
     // ------------------------------------------------------------------
     // Méthodes utilitaires
     // ------------------------------------------------------------------
+
+    /**
+     * R7 : CLIENT -> son profil lu chez property-service avec son propre jeton (GET /api/proprietaires/me).
+     * ADMIN -> le proprietaireId du corps, relié à son compte Keycloak pour que le client voie le sinistre.
+     */
+    private void assignOwner(Claim claim, CurrentUser user) {
+        if (user.admin()) {
+            if (claim.getProprietaireId() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "proprietaireId est obligatoire pour un sinistre créé par un administrateur");
+            }
+            ProprietaireRef owner = callPropertyService(() -> propertyClient.all(user.bearer())).stream()
+                    .filter(p -> claim.getProprietaireId().equals(p.idProprietaire()))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "Propriétaire " + claim.getProprietaireId() + " introuvable"));
+            claim.setKeycloakUserId(owner.keycloakUserId());
+            return;
+        }
+        ProprietaireRef me = callPropertyService(() -> propertyClient.me(user.bearer()));
+        if (claim.getProprietaireId() != null && !claim.getProprietaireId().equals(me.idProprietaire())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Vous ne pouvez déclarer un sinistre que pour vous-même");
+        }
+        claim.setProprietaireId(me.idProprietaire());
+        claim.setKeycloakUserId(user.keycloakUserId());
+    }
+
+    /** Erreurs de property-service traduites en messages clairs (et non « policy-service indisponible »). */
+    private <T> T callPropertyService(Supplier<T> call) {
+        try {
+            T result = call.get();
+            if (result == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Service des propriétaires indisponible, réessayez plus tard");
+            }
+            return result;
+        } catch (FeignException.NotFound e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "Profil propriétaire introuvable : terminez votre inscription");
+        } catch (FeignException.Forbidden | FeignException.Unauthorized e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé au profil propriétaire");
+        } catch (FeignException e) {
+            log.warn("Appel property-service en échec : {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Service des propriétaires indisponible, réessayez plus tard");
+        }
+    }
 
     /** Retourne la raison du refus, ou null si la police couvre le sinistre (R4, R5). */
     private String coverageProblem(Claim claim, CoverageDto coverage) {

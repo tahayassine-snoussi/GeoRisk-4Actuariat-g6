@@ -19,4 +19,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
     // sinistres d'un propriétaire, du plus récent au plus ancien (page "Mes sinistres")
     List<Claim> findByProprietaireIdOrderByIdDesc(Long proprietaireId);
+
+    // Keycloak : sinistres du client connecté (claim "sub" du jeton), du plus récent au plus ancien
+    List<Claim> findByKeycloakUserIdOrderByIdDesc(String keycloakUserId);
+
+    // ADMIN : tous les sinistres, du plus récent au plus ancien
+    List<Claim> findAllByOrderByIdDesc();
 }

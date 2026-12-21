@@ -43,6 +43,13 @@ public class Claim {
     @Column(name = "proprietaire_id")
     private Long proprietaireId;
 
+
+    // Identifiant Keycloak (claim "sub" du jeton) du propriétaire : sert à ne montrer à un CLIENT
+    // que ses propres sinistres. Rempli par le serveur, jamais par le corps de la requête.
+    @Column(name = "keycloak_user_id", length = 64)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String keycloakUserId;
+
     @Column(name = "zone_id", length = 50)
     private String zoneId;
 
