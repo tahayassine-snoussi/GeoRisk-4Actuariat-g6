@@ -45,7 +45,8 @@ public class PolicyRestController {
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
     public ResponseEntity<PolicyResponse> createProposal(@Valid @RequestBody PolicyProposalRequest request,
                                                          JwtAuthenticationToken auth) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.createProposal(request, ownerFilter(auth)));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(service.createProposal(request, auth.getToken(), ownerFilter(auth) == null));
     }
 
     // Ajout hors slides : liste pour l'interface (« Mes polices », administration)
