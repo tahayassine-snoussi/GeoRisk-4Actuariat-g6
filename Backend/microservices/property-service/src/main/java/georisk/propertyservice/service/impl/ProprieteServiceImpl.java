@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @lombok.extern.slf4j.Slf4j
@@ -243,12 +244,35 @@ public class ProprieteServiceImpl implements IProprieteService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cette propriété a déjà un devis ou une police.");
         }
+        if (p.getZoneId() == null || p.getZoneId().isBlank()) {
+            p.setZoneId(retrouverZone(p));           // S1 rejoué avant S2
+        }
         Propriete result = tarifer(p);
         if (result.getStatut() != StatutPropriete.TARIFEE) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Le service de tarification est indisponible, réessayez plus tard.");
         }
         return result;
+    }
+
+    /** S1 rejoué : renvoie la zone, ou une erreur qui dit pourquoi elle reste inconnue. */
+    private String retrouverZone(Propriete p) {
+        if (p.getLatitude() == 0 && p.getLongitude() == 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Zone de risque inconnue : modifiez le logement pour la renseigner.");
+        }
+        Optional<ZoneDto> zone;
+        try {
+            zone = zoneService.locate(p.getLatitude(), p.getLongitude());
+        } catch (RuntimeException e) {
+            log.warn("S1 : appel à MS5 échoué pour la propriété {} ({} - {})",
+                    p.getIdPropriete(), e.getClass().getSimpleName(), e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Zone de risque inconnue et service de risque indisponible, réessayez plus tard.");
+        }
+        return zone.map(ZoneDto::id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                        "Ce logement est hors de la zone couverte : vérifiez son emplacement."));
     }
 
     /** quote.expired : le devis a expiré chez MS3 → le logement redevient ENREGISTREE (nouveau devis possible). */
