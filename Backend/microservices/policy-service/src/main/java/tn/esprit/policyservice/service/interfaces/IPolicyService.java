@@ -1,5 +1,6 @@
 package tn.esprit.policyservice.service.interfaces;
 
+import org.springframework.security.oauth2.jwt.Jwt;
 import tn.esprit.policyservice.domain.enums.PolicyStatus;
 import tn.esprit.policyservice.web.dto.CoverageResponse;
 import tn.esprit.policyservice.web.dto.PolicyPatchRequest;
@@ -10,8 +11,11 @@ import java.util.List;
 
 public interface IPolicyService {
 
-    /** ownerKeycloakId : sub du client connecté (null si la proposition est créée par un ADMIN). */
-    PolicyResponse createProposal(PolicyProposalRequest request, String ownerKeycloakId);
+    /**
+     * CLIENT : le propriétaire est lu depuis le jeton (property-service /me), 403 si le corps en donne un autre.
+     * ADMIN : propriétaire du corps, rattaché à son compte Keycloak.
+     */
+    PolicyResponse createProposal(PolicyProposalRequest request, Jwt caller, boolean admin);
 
     /** ownerKeycloakId non null : la police doit appartenir à ce client, sinon 404. */
     PolicyResponse findById(Long id, String ownerKeycloakId);

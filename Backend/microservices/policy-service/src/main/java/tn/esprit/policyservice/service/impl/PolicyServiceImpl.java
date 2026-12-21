@@ -2,9 +2,12 @@ package tn.esprit.policyservice.service.impl;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tn.esprit.policyservice.client.PropertyClient;
+import tn.esprit.policyservice.client.ProprietaireRef;
 import tn.esprit.policyservice.domain.entities.Policy;
 import tn.esprit.policyservice.domain.enums.PolicyStatus;
 import tn.esprit.policyservice.messaging.PolicyIssuedEvent;
@@ -40,14 +43,17 @@ public class PolicyServiceImpl implements IPolicyService {
 
     private final PolicyRepository repository;
     private final ApplicationEventPublisher events;
+    private final PropertyClient properties;
 
-    public PolicyServiceImpl(PolicyRepository repository, ApplicationEventPublisher events) {
+    public PolicyServiceImpl(PolicyRepository repository, ApplicationEventPublisher events,
+                             PropertyClient properties) {
         this.repository = repository;
         this.events = events;
+        this.properties = properties;
     }
 
     @Override
-    public PolicyResponse createProposal(PolicyProposalRequest request, String ownerKeycloakId) {
+    public PolicyResponse createProposal(PolicyProposalRequest request, Jwt caller, boolean admin) {
         if (request.getEndDate().isBefore(request.getStartDate())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "endDate doit être postérieure à startDate");
@@ -57,9 +63,22 @@ public class PolicyServiceImpl implements IPolicyService {
                     "Une police existe déjà pour ce devis");
         }
         Policy policy = request.toEntity();
+        if (admin) {
+            // ADMIN : propriétaire du corps, rattaché à son compte Keycloak pour qu'il voie sa police
+            ProprietaireRef owner = properties.byId(request.getProprietaireId(), caller.getTokenValue());
+            policy.setKeycloakUserId(owner.keycloakUserId());
+        } else {
+            // CLIENT : le propriétaire vient du jeton, jamais du corps
+            ProprietaireRef me = properties.me(caller.getTokenValue());
+            if (request.getProprietaireId() != null && !request.getProprietaireId().equals(me.idProprietaire())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Vous ne pouvez créer une police que pour vous-même");
+            }
+            policy.setProprietaireId(me.idProprietaire());
+            policy.setKeycloakUserId(caller.getSubject());
+        }
         policy.setPolicyNumber("POL-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         policy.setStatus(PolicyStatus.PROPOSED);
-        policy.setKeycloakUserId(ownerKeycloakId);
         return PolicyResponse.from(repository.save(policy));
     }
 
