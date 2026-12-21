@@ -36,11 +36,11 @@ Au premier démarrage : tables créées et **10 zones de démonstration (Z01..Z1
 
 ## Logique métier
 
-1. **zone_score** (0..100, statique) : altitude basse, proximité d'un cours d'eau, inondations passées et indemnités déjà versées. Recalculé à la création/modification de la zone et après `claim.settled`.
+1. **zone_score** (0..100) = `min(100, s0 + min(20, 5 × N))` (formule du dossier). `s0` (0..85, statique) : altitude basse, proximité d'un cours d'eau, inondations passées. `N` : alertes **CONFIRMED** des 12 derniers mois. Recalculé à la création/modification de la zone et après `claim.settled` ; le montant indemnisé est gardé pour information (`claims_paid_total`).
 2. **Probabilité** (0..1) : pluie prévue cumulée sur l'horizon (24 h) / 100 mm, amplifiée par le score de la zone (x0.5 à x1).
 3. **Niveau** : < 0.25 GREEN, < 0.5 YELLOW, < 0.75 ORANGE, sinon RED.
 4. **Alerte** : créée si le niveau est au moins ORANGE sur **deux évaluations consécutives** (`last_level`). Pas de doublon tant qu'une alerte est active.
-5. **Apprendre** : un `claim.settled` confirme les alertes en attente (CONFIRMED) ; une alerte expirée sans sinistre devient FALSE_ALARM. `GET /alerts/stats` donne la précision.
+5. **Apprendre** : un `claim.settled` confirme les alertes en attente (CONFIRMED), ce qui augmente `N` donc le score (+5 par alerte, +20 au plus) ; une alerte expirée sans sinistre devient FALSE_ALARM et ne compte pas. `GET /alerts/stats` donne la précision.
 
 Les seuils et poids sont dans `app/services/scoring.py` : ce sont des valeurs de départ à ajuster avec le groupe.
 
@@ -59,6 +59,36 @@ Les seuils et poids sont dans `app/services/scoring.py` : ce sont des valeurs de
 | PATCH | `/alerts/{id}/outcome` | forcer un résultat |
 | POST | `/alerts/close-expired` | expirées sans sinistre -> FALSE_ALARM |
 | POST | `/events/claim-settled` | simule l'événement RabbitMQ du claims-service (idempotent) |
+
+## Évaluation automatique
+
+Au démarrage, MS5 lance une tâche qui évalue toutes les zones (comme `POST /risk/evaluate`) toutes les
+`RISK_EVALUATION_INTERVAL_SECONDS` secondes : 3600 d'après le dossier, **60 pour la démo**. Le premier cycle a lieu
+après un intervalle. Une erreur sur une zone n'arrête pas le cycle. `GET /risk/scheduler` affiche le dernier
+et le prochain cycle. `RISK_SCHEDULER_ENABLED=false` la désactive.
+
+## Événements RabbitMQ publiés
+
+Échange topic `georisk.events` (le même que les services Spring), JSON en camelCase.
+
+| Clé | Quand | Corps | Consommateur |
+|---|---|---|---|
+| `risk.zone.updated` | après le commit, si le score d'une zone change (création, modification, `claim.settled`) | `{ eventId, zoneId, score, previousScore, occurredAt }` | MS3 (cache `ZoneRiskCache`) |
+| `hazard.alert.issued` | après le commit, à la création d'une alerte et si elle passe d'ORANGE à RED (même `alertId`) | `{ eventId, alertId, zoneId, hazard, level, probability, validFrom, validTo, occurredAt }` (dates UTC) | MS2 (signale les polices), MS4 (pré-sinistres si RED) |
+
+## Événements RabbitMQ écoutés
+
+| Clé | File (DLQ) | Corps attendu | Effet |
+|---|---|---|---|
+| `claim.settled` (MS4) | `risk-engine.claim.settled` (`.dlq`) | `{ eventId, claimId, zoneId, alertId, paidAmount }` | alertes confirmées, score recalculé, `risk.zone.updated` publié |
+
+`app/consumer.py` : thread dédié, reconnexion automatique toutes les 5 s. Message illisible, zone inconnue ou
+erreur inattendue -> DLQ ; base indisponible -> remis dans la file et réessayé. Un même `eventId` n'est traité qu'une fois.
+`POST /events/claim-settled` reste disponible pour la démo (ancien format `event_id, zone_id, amount` ou format MS4).
+`claim.preclaim.dismissed` : à faire quand le format est validé avec MS4.
+
+Publication « au mieux » (`app/messaging.py`) : si RabbitMQ est arrêté, on journalise sans faire échouer la requête.
+Les zones de démonstration du premier démarrage ne sont pas publiées (MS3 a les mêmes). `RABBITMQ_ENABLED=false` désactive l'envoi.
 
 ## Gateway
 

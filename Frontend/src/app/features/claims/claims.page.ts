@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { RouterLink } from '@angular/router';
 import { ClaimsApi } from '@core/api/claims.api';
 import { AuthService } from '@core/auth/auth.service';
 import { Claim } from '@core/models';
@@ -12,6 +13,7 @@ import { PageHeader } from '@shared/ui/page-header/page-header';
 import { normalize } from '../properties/property.helpers';
 import { ClaimDetailData, ClaimDetailDialog } from './claim-detail.dialog';
 import { ClaimFormDialog } from './claim-form.dialog';
+import { injectIsClaimsAdmin } from './claims-access';
 import {
   ORIGIN_META,
   STATUS_GROUPS,
@@ -27,7 +29,15 @@ type Layout = 'grid' | 'list';
 /** MS4 — "Mes sinistres": list, search / filters, declaration and detail of a claim. */
 @Component({
   selector: 'app-claims-page',
-  imports: [DatePipe, DecimalPipe, MatButtonModule, MatIconModule, MatTooltipModule, PageHeader],
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    MatButtonModule,
+    MatIconModule,
+    MatTooltipModule,
+    RouterLink,
+    PageHeader,
+  ],
   templateUrl: './claims.page.html',
   // Same look as "Mes propriétés": its stylesheet is reused, claims.page.scss only adds the extras.
   styleUrls: ['../properties/properties.page.scss', './claims.page.scss'],
@@ -38,6 +48,9 @@ export class ClaimsPage {
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly notify = inject(NotifyService);
+
+  /** Shows the "Gestion des sinistres" button (expert / admin). */
+  protected readonly isAdmin = injectIsClaimsAdmin();
 
   protected readonly statusMeta = STATUS_META;
   protected readonly originMeta = ORIGIN_META;

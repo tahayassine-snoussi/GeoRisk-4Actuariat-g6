@@ -1,0 +1,112 @@
+<h2 mat-dialog-title class="title">
+  <span class="title__icon"><mat-icon>engineering</mat-icon></span>
+  <span>
+    {{ existing ? "Modifier l'expertise" : 'Ajouter une expertise' }}
+    <small>
+      Sinistre {{ data.claim.claimNumber }} · survenu le
+      {{ data.claim.incidentDate | date: 'd MMM y' }} · estimé
+      {{ data.claim.estimatedDamage | number: '1.0-0' }} TND par le propriétaire
+    </small>
+  </span>
+</h2>
+
+<mat-dialog-content class="content">
+  <form
+    id="expertise-form"
+    class="expertise-form"
+    [formGroup]="form"
+    (ngSubmit)="submit()"
+    novalidate
+  >
+    @if (error(); as message) {
+      <div class="alert" role="alert">
+        <mat-icon>error</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+
+    <fieldset class="types">
+      <legend>Cause du dommage</legend>
+      <div class="causes">
+        @for (c of causes; track c[0]) {
+          <label class="type">
+            <input type="radio" formControlName="cause" [value]="c[0]" />
+            <span class="type__card cause">
+              <mat-icon>{{ c[0] === 'FLOOD' ? 'flood' : 'help_outline' }}</mat-icon>
+              <span>{{ c[1] }}</span>
+            </span>
+          </label>
+        }
+      </div>
+    </fieldset>
+
+    <div class="row">
+      <mat-form-field>
+        <mat-label>Expert</mat-label>
+        <input matInput formControlName="expertId" maxlength="50" placeholder="ex. EXP-01" />
+        <mat-error>{{ err(form.controls.expertId) }}</mat-error>
+      </mat-form-field>
+
+      <mat-form-field>
+        <mat-label>Date de la visite</mat-label>
+        <input matInput type="date" formControlName="visitDate" />
+      </mat-form-field>
+    </div>
+
+    <mat-form-field>
+      <mat-label>Dommages évalués</mat-label>
+      <input
+        matInput
+        type="number"
+        inputmode="decimal"
+        formControlName="assessedDamage"
+        min="0"
+        step="100"
+      />
+      <span matTextSuffix>&nbsp;TND</span>
+      <mat-hint
+      >Sert de base au calcul de l'indemnité (moins la franchise, dans la limite du
+        plafond).</mat-hint
+      >
+      <mat-error>{{ err(form.controls.assessedDamage) }}</mat-error>
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Constat de l'expert</mat-label>
+      <textarea
+        matInput
+        formControlName="findings"
+        rows="4"
+        maxlength="2000"
+        placeholder="Ex. : rez-de-chaussée inondé, 30 cm d'eau, cuisine et salon touchés."
+      ></textarea>
+      <mat-hint align="end">{{ form.controls.findings.value.length }} / 2000</mat-hint>
+      <mat-error>{{ err(form.controls.findings) }}</mat-error>
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions class="actions expertise-actions">
+  @if (existing) {
+    <button mat-button type="button" class="delete" [disabled]="saving()" (click)="remove()">
+      <mat-icon>delete</mat-icon>
+      Supprimer l'expertise
+    </button>
+  }
+  <span class="spacer"></span>
+  <button mat-button type="button" mat-dialog-close [disabled]="saving()">Annuler</button>
+  <button
+    mat-flat-button
+    class="gr-btn-accent"
+    type="submit"
+    form="expertise-form"
+    [disabled]="saving()"
+  >
+    @if (saving()) {
+      <mat-spinner diameter="18" />
+    } @else {
+      <mat-icon>save</mat-icon>
+    }
+    Enregistrer
+  </button>
+</mat-dialog-actions>

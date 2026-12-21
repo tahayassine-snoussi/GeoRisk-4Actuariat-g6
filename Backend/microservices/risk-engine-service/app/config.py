@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,19 @@ class Settings(BaseSettings):
 
     eureka_url: str = "http://localhost:8761/eureka"
     instance_ip: str = ""
+
+    # Évaluation périodique du risque (dossier : 1 h ; 60 s pour la démo)
+    risk_scheduler_enabled: bool = True
+    risk_evaluation_interval_seconds: int = Field(default=3600, ge=10)
+    risk_evaluation_horizon_hours: int = Field(default=24, ge=1, le=72)
+
+    # RabbitMQ : publie risk.zone.updated et hazard.alert.issued, écoute claim.settled (même échange que Spring)
+    rabbitmq_enabled: bool = True
+    rabbitmq_host: str = "localhost"
+    rabbitmq_port: int = 5672
+    rabbitmq_user: str = "guest"
+    rabbitmq_password: str = "guest"
+    rabbitmq_exchange: str = "georisk.events"
 
     # Vide = météo SIMULATED. Sinon API de type Open-Meteo (voir app/clients/weather.py)
     weather_api_url: str = ""

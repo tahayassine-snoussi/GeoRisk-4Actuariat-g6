@@ -3,6 +3,12 @@
   title="Mes sinistres"
   subtitle="Déclarez un dégât et suivez son traitement : vérification du contrat, expertise, décision et indemnisation."
 >
+  @if (isAdmin()) {
+    <a mat-stroked-button routerLink="gestion">
+      <mat-icon>admin_panel_settings</mat-icon>
+      Gestion des sinistres
+    </a>
+  }
   <button mat-flat-button class="gr-btn-accent" type="button" (click)="declare()">
     <mat-icon>add_alert</mat-icon>
     Déclarer un sinistre

@@ -22,6 +22,9 @@ public class RabbitMQConfig {
     public static final String PROPRIETE_DELETED_KEY = "propriete.deleted";    // MS1 publie, MS3 écoute
     public static final String PROPRIETE_DELETED_QUEUE = "pricing.propriete.deleted";
     public static final String PROPRIETE_DELETED_DLQ = "pricing.propriete.deleted.dlq";
+    public static final String ZONE_UPDATED_KEY = "risk.zone.updated";          // MS5 publie, MS3 écoute
+    public static final String ZONE_UPDATED_QUEUE = "pricing.risk.zone.updated";
+    public static final String ZONE_UPDATED_DLQ = "pricing.risk.zone.updated.dlq";
     @Bean
     public TopicExchange georiskExchange() {
         return new TopicExchange(EXCHANGE, true, false);   // durable, pas d'auto-suppression
@@ -60,6 +63,24 @@ public class RabbitMQConfig {
     @Bean
     public Binding proprieteDeletedBinding() {
         return BindingBuilder.bind(proprieteDeletedQueue()).to(georiskExchange()).with(PROPRIETE_DELETED_KEY);
+    }
+
+    @Bean
+    public Queue zoneUpdatedQueue() {
+        return QueueBuilder.durable(ZONE_UPDATED_QUEUE)
+                .withArgument("x-dead-letter-exchange", "")
+                .withArgument("x-dead-letter-routing-key", ZONE_UPDATED_DLQ)
+                .build();
+    }
+
+    @Bean
+    public Queue zoneUpdatedDlq() {
+        return QueueBuilder.durable(ZONE_UPDATED_DLQ).build();
+    }
+
+    @Bean
+    public Binding zoneUpdatedBinding() {
+        return BindingBuilder.bind(zoneUpdatedQueue()).to(georiskExchange()).with(ZONE_UPDATED_KEY);
     }
 
     /** Messages en JSON. */

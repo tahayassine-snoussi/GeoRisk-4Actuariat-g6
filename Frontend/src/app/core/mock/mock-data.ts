@@ -8,6 +8,7 @@ import {
   RiskZone,
   ZoneRiskCache,
 } from '../models';
+import { MockPremiumInput, mockPremium } from './mock-premium';
 import { isoDaysFromNow } from './mock-utils';
 
 /**
@@ -89,28 +90,43 @@ export const MOCK_ZONE_SCORES: ZoneRiskCache[] = [
   { zoneId: 'Z10', score: 44, updatedAt: isoDaysFromNow(-1, true) },
 ];
 
+/** Mock quotes: premiums computed with the MS3 formula (mock-premium.ts), never hard-coded. */
+const QUOTE_1_INPUT = {
+  insuredValue: 250000,
+  zoneScore: 52,
+  type: 'APPARTEMENT',
+  etage: 3,
+  anneeConstruction: 2012,
+  deductible: 1000,
+} as const satisfies MockPremiumInput;
+
+const QUOTE_3_INPUT = {
+  insuredValue: 900000,
+  zoneScore: 64,
+  type: 'VILLA',
+  etage: null,
+  anneeConstruction: 2018,
+  deductible: 2000,
+} as const satisfies MockPremiumInput;
+
 export const MOCK_QUOTES: Quote[] = [
   {
     id: 1,
     proprieteId: 1,
-    zone: { zoneId: 'Z02', score: 52 },
-    insuredValue: 250000,
-    deductible: 1000,
-    zoneScore: 52,
-    purePremium: 1150,
-    annualPremium: 1502.9,
+    zone: { zoneId: 'Z02', score: QUOTE_1_INPUT.zoneScore },
+    ...QUOTE_1_INPUT,
+    ...mockPremium(QUOTE_1_INPUT),
+    keycloakUserId: null,
     status: 'VALID',
     validUntil: isoDaysFromNow(5),
   },
   {
     id: 3,
     proprieteId: 2,
-    zone: { zoneId: 'Z01', score: 64 },
-    insuredValue: 900000,
-    deductible: 2500,
-    zoneScore: 64,
-    purePremium: 1890,
-    annualPremium: 2469.85,
+    zone: { zoneId: 'Z01', score: QUOTE_3_INPUT.zoneScore },
+    ...QUOTE_3_INPUT,
+    ...mockPremium(QUOTE_3_INPUT),
+    keycloakUserId: null,
     status: 'ACCEPTED',
     validUntil: isoDaysFromNow(-60),
   },
@@ -125,9 +141,9 @@ export const MOCK_POLICIES: Policy[] = [
     quoteId: 3,
     zoneId: 'Z01',
     insuredValue: 900000,
-    annualPremium: 2469.85,
+    annualPremium: mockPremium(QUOTE_3_INPUT).annualPremium,
     coverageLimit: 900000,
-    deductible: 2500,
+    deductible: QUOTE_3_INPUT.deductible,
     hazard: 'FLOOD',
     startDate: isoDaysFromNow(-55),
     endDate: isoDaysFromNow(310),
@@ -148,7 +164,7 @@ export const MOCK_CLAIMS: Claim[] = [
     incidentDate: isoDaysFromNow(-9),
     estimatedDamage: 14500,
     coverageLimit: 900000,
-    deductible: 2500,
+    deductible: QUOTE_3_INPUT.deductible,
     approvedAmount: null,
     paidAmount: null,
     paidAt: null,

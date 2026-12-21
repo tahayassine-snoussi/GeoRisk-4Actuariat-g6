@@ -61,6 +61,19 @@ public class ZoneRiskCacheServiceImpl implements IZoneRiskCacheService {
         repository.deleteById(zoneId);
     }
 
+    @Override
+    public ZoneRiskCache upsertFromRiskEngine(String zoneId, Integer score) {
+        checkScore(score);
+        ZoneRiskCache cache = repository.findById(zoneId).orElseGet(() -> {
+            ZoneRiskCache c = new ZoneRiskCache();
+            c.setZoneId(zoneId);
+            return c;
+        });
+        cache.setScore(score);
+        cache.setUpdatedAt(LocalDateTime.now());
+        return repository.save(cache);
+    }
+
     private void checkScore(Integer score) {
         if (score == null || score < 0 || score > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

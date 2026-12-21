@@ -4,16 +4,21 @@ Toutes les valeurs ci-dessous sont des paramètres de départ : à ajuster avec 
 """
 from app.models import Level
 
-# --- zone_score (0..100) : vulnérabilité structurelle de la zone ---
+# --- score statique s0 (0..85) : vulnérabilité structurelle de la zone ---
 ALTITUDE_SAFE_M = 50.0       # au-dessus : plus de risque lié à l'altitude
 RIVER_SAFE_KM = 10.0         # au-delà : plus de risque lié au cours d'eau
 FLOODS_SATURATION = 5        # nombre d'inondations passées qui sature le critère
-CLAIMS_SATURATION_TND = 500_000.0
 
 W_ALTITUDE = 30
 W_RIVER = 30
 W_FLOODS = 25
-W_CLAIMS = 15
+
+# --- score de zone (dossier, MS5) : score = min(100, s0 + min(20, 5 x N)) ---
+# N = nombre d'alertes CONFIRMED (confirmées par un sinistre payé) sur les 12 derniers mois
+CONFIRMED_ALERT_BONUS = 5          # points ajoutés par alerte confirmée
+CONFIRMED_ALERTS_BONUS_MAX = 20    # plafond du bonus
+CONFIRMED_ALERTS_WINDOW_DAYS = 365
+SCORE_MAX = 100
 
 # --- probabilité d'inondation (0..1) ---
 RAIN_SATURATION_MM = 100.0   # pluie cumulée qui sature l'indicateur
@@ -28,15 +33,18 @@ def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
 
 
-def compute_zone_score(altitude_m: float, river_distance_km: float,
-                       past_flood_count: int, claims_paid_total: float) -> int:
+def compute_static_score(altitude_m: float, river_distance_km: float, past_flood_count: int) -> int:
+    """s0 : altitude basse, proximité d'un cours d'eau, inondations passées (0..85)."""
     altitude = _clamp((ALTITUDE_SAFE_M - altitude_m) / ALTITUDE_SAFE_M)
     river = _clamp(1 - river_distance_km / RIVER_SAFE_KM)
     floods = _clamp(past_flood_count / FLOODS_SATURATION)
-    claims = _clamp(claims_paid_total / CLAIMS_SATURATION_TND)
-    score = (W_ALTITUDE * altitude + W_RIVER * river
-             + W_FLOODS * floods + W_CLAIMS * claims)
-    return round(score)
+    return round(W_ALTITUDE * altitude + W_RIVER * river + W_FLOODS * floods)
+
+
+def compute_zone_score(static_score: int, confirmed_alerts_12m: int) -> int:
+    """Dossier : score = min(100, s0 + min(20, 5 x N)), N = alertes confirmées sur 12 mois."""
+    bonus = min(CONFIRMED_ALERTS_BONUS_MAX, CONFIRMED_ALERT_BONUS * max(0, confirmed_alerts_12m))
+    return min(SCORE_MAX, static_score + bonus)
 
 
 def compute_probability(rain_mm: float, zone_score: int) -> float:
