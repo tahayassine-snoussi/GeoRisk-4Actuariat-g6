@@ -19,7 +19,8 @@ import java.util.Map;
 /**
  * Atelier 2 : la gateway authentifie chaque requête (JWT Keycloak, realm georisk) avant de la router.
  * Les rôles et la propriété des données restent vérifiés par chaque microservice.
- * Exception : la simulation de pluie de MS5 (FastAPI, sans contrôle des rôles) est réservée ADMIN ici.
+ * Exception : MS5 (FastAPI) ne contrôle pas les rôles, donc ses routes d'administration
+ * (simulation de pluie, alertes, écriture des zones) sont réservées ADMIN ici.
  */
 @Configuration
 @EnableWebSecurity
@@ -42,6 +43,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/proprietaires/register").permitAll()
                         // (e') simulation de pluie : MS5 ne vérifie pas les rôles, la gateway la réserve aux ADMIN
                         .requestMatchers(HttpMethod.POST, "/api/weather-simulations").hasRole("ADMIN")
+                        // (e'') alertes et écriture des zones de MS5 : même raison (la lecture des zones reste ouverte à tous)
+                        .requestMatchers("/api/alerts/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/zones/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/zones/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/zones/**").hasRole("ADMIN")
                         // (e) les routes internes ne sont jamais exposées par la gateway
                         .requestMatchers("/internal/**").denyAll()
                         // (f) tout le reste : jeton valide obligatoire
