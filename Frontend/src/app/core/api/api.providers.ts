@@ -7,7 +7,7 @@ import { ClaimsApi, HttpClaimsApi, MockClaimsApi } from './claims.api';
 import { HttpPolicyApi, MockPolicyApi, PolicyApi } from './policy.api';
 import { HttpPricingApi, MockPricingApi, PricingApi } from './pricing.api';
 import { HttpPropertyApi, MockPropertyApi, PropertyApi } from './property.api';
-import { MockRiskApi, RiskApi } from './risk.api';
+import { HttpRiskApi, MockRiskApi, RiskApi } from './risk.api';
 
 /**
  * Single place where each API abstraction is bound to an implementation.
@@ -36,7 +36,8 @@ export function provideApis(useMockBackend: boolean, useMockAuth: boolean): Envi
     { provide: PolicyApi, useClass: useMockAuth ? MockPolicyApi : HttpPolicyApi },
     // Real login => real claims-service (through the gateway). Mock login => mock data.
     { provide: ClaimsApi, useClass: useMockAuth ? MockClaimsApi : HttpClaimsApi },
-    { provide: RiskApi, useClass: MockRiskApi },
+    // MS5: real login => real risk-engine (read only, through the gateway).
+    { provide: RiskApi, useClass: useMockAuth ? MockRiskApi : HttpRiskApi },
     { provide: NotificationApi, useClass: MockNotificationApi },
   ]);
 }
