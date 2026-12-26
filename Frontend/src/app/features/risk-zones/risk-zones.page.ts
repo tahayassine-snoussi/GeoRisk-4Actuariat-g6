@@ -16,6 +16,7 @@ import { RiskApi } from '@core/api/risk.api';
 import { Propriete, RiskZone } from '@core/models';
 import { PageHeader } from '@shared/ui/page-header/page-header';
 import { catchError, forkJoin, of } from 'rxjs';
+import { injectIsAdmin } from '../policies/policy-access';
 import { SCORE_LABEL, scoreLevel } from '../quotes/quote.helpers';
 import { LEVEL_META, isWarning, riskErrorMessage } from './risk-zone.helpers';
 import { ZoneMap } from './zone-map';
@@ -29,7 +30,7 @@ interface ZoneRow {
 /**
  * MS5 — "Zones à risque" (owner view): map, list and detail of the zones.
  * Zones come from MS5 (GET /api/zones), properties from MS1 (GET /api/proprietes).
- * TODO(admin): alerts, rain simulation and zone management need gateway routes and an ADMIN check in MS5.
+ * Administrators also get a link to "Gestion des zones" (risk-zones-admin.page.ts).
  */
 @Component({
   selector: 'app-risk-zones-page',
@@ -52,6 +53,7 @@ export class RiskZonesPage {
   private readonly zoneMap = viewChild(ZoneMap);
   private readonly layout = viewChild<ElementRef<HTMLElement>>('layout');
 
+  protected readonly isAdmin = injectIsAdmin();
   protected readonly levelMeta = LEVEL_META;
   protected readonly scoreLabel = SCORE_LABEL;
   protected readonly scoreLevel = scoreLevel;
@@ -92,9 +94,7 @@ export class RiskZonesPage {
   protected readonly warnings = computed(() =>
     this.rows()
       .filter((r) => r.proprietes.length && isWarning(r.zone.last_level))
-      .sort(
-        (a, b) => Number(b.zone.last_level === 'RED') - Number(a.zone.last_level === 'RED'),
-      ),
+      .sort((a, b) => Number(b.zone.last_level === 'RED') - Number(a.zone.last_level === 'RED')),
   );
 
   protected readonly selected = computed(

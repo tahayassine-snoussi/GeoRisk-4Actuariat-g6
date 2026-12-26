@@ -1,0 +1,88 @@
+// Table, badges, panel, facts, alert and .inline-form come from ../policies/policies.scss.
+.badge[data-tone='warning'] {
+  background: var(--gr-warning-100);
+  color: var(--gr-warning);
+}
+
+.simulation {
+  scroll-margin-top: calc(var(--gr-header-h) + 12px);
+
+  .wide {
+    width: 260px;
+    max-width: 100%;
+  }
+
+  // policies.scss styles bare selects: this one is already framed by its form field.
+  select {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .submit {
+    min-height: 56px;
+  }
+
+  .alert {
+    margin: var(--gr-space-3) 0 0;
+  }
+}
+
+.confirm,
+.result {
+  display: grid;
+  gap: var(--gr-space-3);
+  margin-top: var(--gr-space-3);
+  padding: var(--gr-space-4);
+  border-radius: var(--gr-radius-md);
+
+  p,
+  h3 {
+    margin: 0;
+  }
+}
+
+.confirm {
+  background: var(--gr-warning-100);
+
+  p {
+    max-width: 75ch;
+  }
+}
+
+.result {
+  background: var(--gr-cream);
+
+  h3 {
+    font-size: 1rem;
+  }
+
+  &__levels {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gr-space-2);
+  }
+}
+
+.hint {
+  font-size: 0.9rem;
+  color: var(--gr-ink-muted);
+}
+
+.sub {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--gr-ink-muted);
+}
+
+.score {
+  color: var(--gr-success);
+
+  &--medium {
+    color: var(--gr-warning);
+  }
+  &--high {
+    color: var(--gr-danger);
+  }
+}

@@ -1,0 +1,231 @@
+<app-page-header
+  eyebrow="Administration"
+  title="Gestion des zones"
+  subtitle="Suivez le risque de chaque zone et simulez un épisode de pluie."
+>
+  <a mat-stroked-button routerLink="/espace/risques">
+    <mat-icon>map</mat-icon>
+    Voir la carte
+  </a>
+  <button mat-stroked-button type="button" [disabled]="loading() || running()" (click)="load()">
+    <mat-icon>refresh</mat-icon>
+    Actualiser
+  </button>
+</app-page-header>
+
+@if (loading()) {
+  <section class="state" aria-busy="true"><p>Chargement des zones…</p></section>
+} @else if (loadError(); as message) {
+  <section class="state" role="alert">
+    <h2>Zones indisponibles</h2>
+    <p>{{ message }}</p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="load()">Réessayer</button>
+  </section>
+} @else {
+  <section class="panel" aria-label="Résumé">
+    <dl class="facts">
+      <div>
+        <dt>Zones suivies</dt>
+        <dd>{{ stats().count }}</dd>
+      </div>
+      <div>
+        <dt>En vigilance orange ou rouge</dt>
+        <dd>{{ stats().warnings }}</dd>
+      </div>
+      <div>
+        <dt>Score moyen</dt>
+        <dd>{{ stats().averageScore | number: '1.0-0' }} / 100</dd>
+      </div>
+      <div>
+        <dt>Indemnités versées</dt>
+        <dd>{{ stats().claimsPaid | number: '1.0-0' }} TND</dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- ===== Rain simulation ===== -->
+  <section class="panel simulation" aria-labelledby="simulation-title" #simulation>
+    <h2 id="simulation-title">Simuler une pluie</h2>
+
+    <form class="inline-form" [formGroup]="form" (ngSubmit)="ask()">
+      <mat-form-field appearance="outline" class="wide">
+        <mat-label>Zone</mat-label>
+        <select matNativeControl formControlName="zoneId">
+          <option value="" disabled></option>
+          @for (z of zones(); track z.id) {
+            <option [value]="z.id">{{ z.id }} · {{ z.name }}</option>
+          }
+        </select>
+        <mat-error>Choisissez une zone.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Pluie prévue</mat-label>
+        <input matInput type="number" min="1" max="1000" formControlName="rainMm" />
+        <span matTextSuffix>&nbsp;mm</span>
+        <mat-error>Entre 1 et 1000 mm.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Dans</mat-label>
+        <input matInput type="number" min="1" max="24" step="1" formControlName="hoursAhead" />
+        <span matTextSuffix>&nbsp;h</span>
+        <mat-error>Entre 1 et 24, sans virgule.</mat-error>
+      </mat-form-field>
+      @if (!pending()) {
+        <button mat-flat-button class="gr-btn-accent submit" type="submit">
+          <mat-icon>rainy</mat-icon>
+          Simuler
+        </button>
+      }
+    </form>
+
+    @if (pending(); as request) {
+      <div class="confirm" role="alert">
+        <p>
+          <strong>
+            Simuler {{ request.rainMm }} mm à {{ pendingZone()?.name }}, dans
+            {{ request.hoursAhead }} h ?
+          </strong>
+        </p>
+        <p>
+          Cette pluie est enregistrée dans MS5 et s'ajoute aux pluies déjà prévues.
+          @if (pendingZone(); as zone) {
+            @if (isWarning(zone.last_level)) {
+              La zone est déjà en {{ levelMeta[zone.last_level].label.toLowerCase() }} : si elle
+              reste en orange ou en rouge, une <strong>vraie alerte</strong> sera créée ou mise à
+              jour. Une nouvelle alerte est envoyée aux contrats (MS2) et aux sinistres (MS4).
+            } @else {
+              Si la zone passe en orange ou en rouge, l'évaluation suivante pourra créer une vraie
+              alerte.
+            }
+          }
+        </p>
+        <div class="actions">
+          <button
+            mat-flat-button
+            class="gr-btn-accent"
+            type="button"
+            [disabled]="running()"
+            (click)="confirm()"
+          >
+            {{ running() ? 'Simulation…' : 'Confirmer' }}
+          </button>
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="running()"
+            (click)="pending.set(null)"
+          >
+            Annuler
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (simulationError(); as message) {
+      <p class="alert" role="alert">{{ message }}</p>
+    }
+
+    @if (result(); as r) {
+      <div class="result" role="status">
+        <h3>Résultat pour {{ resultZone()?.name ?? r.zone_id }}</h3>
+        <p class="result__levels">
+          <span class="badge" [attr.data-tone]="levelTone[r.previous_level]">
+            {{ levelMeta[r.previous_level].label }}
+          </span>
+          <mat-icon role="img" aria-label="devient">arrow_forward</mat-icon>
+          <span class="badge" [attr.data-tone]="levelTone[r.level]">
+            {{ levelMeta[r.level].label }}
+          </span>
+        </p>
+        <dl class="facts">
+          <div>
+            <dt>Probabilité sur 24 h</dt>
+            <dd>{{ r.probability | percent: '1.0-0' }}</dd>
+          </div>
+          <div>
+            <dt>Pluie totale prévue</dt>
+            <dd>{{ r.rain_mm_horizon | number: '1.0-1' }} mm</dd>
+          </div>
+          <div>
+            <dt>Alerte</dt>
+            <dd>
+              @if (r.alert_created) {
+                Créée
+              } @else if (r.alert) {
+                Déjà active, mise à jour
+              } @else {
+                Aucune
+              }
+            </dd>
+          </div>
+        </dl>
+        @if (isWarning(r.level) && !r.alert) {
+          <p class="hint">
+            Une alerte demande deux évaluations orange ou rouge de suite. La prochaine évaluation
+            automatique peut donc la créer.
+          </p>
+        }
+      </div>
+    }
+  </section>
+
+  <!-- ===== Zones ===== -->
+  @if (sorted().length === 0) {
+    <section class="state"><h2>Aucune zone enregistrée</h2></section>
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <caption class="cdk-visually-hidden">
+          Zones, de la plus menacée à la moins menacée
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Zone</th>
+            <th scope="col" class="num">Score</th>
+            <th scope="col">Vigilance</th>
+            <th scope="col" class="num">Probabilité 24 h</th>
+            <th scope="col" class="num">Crues passées</th>
+            <th scope="col" class="num">Indemnités</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (z of sorted(); track z.id) {
+            <tr>
+              <td>
+                <strong>{{ z.name }}</strong>
+                <span class="sub">{{ z.id }}</span>
+              </td>
+              <td class="num">
+                <strong class="score score--{{ scoreLevel(z.zone_score) }}">{{
+                  z.zone_score
+                }}</strong>
+              </td>
+              <td>
+                <span class="badge" [attr.data-tone]="levelTone[z.last_level]">
+                  <mat-icon aria-hidden="true">{{ levelMeta[z.last_level].icon }}</mat-icon>{{
+                    levelMeta[z.last_level].label
+                  }}
+                </span>
+              </td>
+              <td class="num">{{ z.last_probability | percent: '1.0-0' }}</td>
+              <td class="num">{{ z.past_flood_count }}</td>
+              <td class="num">{{ z.claims_paid_total | number: '1.0-0' }} TND</td>
+              <td>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="running()"
+                  [attr.aria-label]="'Simuler une pluie à ' + z.name"
+                  (click)="choose(z)"
+                >
+                  Simuler
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

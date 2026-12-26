@@ -38,3 +38,27 @@ export interface RiskAlert {
   valid_to: string;
   outcome: RiskAlertOutcome;
 }
+
+/** Body of POST /api/weather-simulations (camelCase, as in the technical file). */
+export interface WeatherSimulationRequest {
+  zoneId: string;
+  /** Forecast rain, 0 to 1000 mm. */
+  rainMm: number;
+  /** In how many hours it falls, 1 to 24. */
+  hoursAhead: number;
+}
+
+/** Mirrors EvaluationOut: result of the evaluation of one zone. */
+export interface RiskEvaluation {
+  zone_id: string;
+  zone_score: number;
+  /** All the rain forecast over the next 24 h, earlier simulations included. */
+  rain_mm_horizon: number;
+  readings_used: number;
+  probability: number;
+  previous_level: RiskLevel;
+  level: RiskLevel;
+  alert_created: boolean;
+  /** Active alert of the zone (new or updated), if any. */
+  alert: RiskAlert | null;
+}

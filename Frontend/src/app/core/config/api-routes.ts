@@ -26,6 +26,8 @@ export const API_ROUTES = {
     service: 'RISK-ENGINE-SERVICE',
     /** Read only (GET): the gateway strips /api and calls /zones on MS5. */
     zones: '/api/zones',
+    /** POST only, ADMIN role checked by the gateway. */
+    weatherSimulations: '/api/weather-simulations',
   },
   // TODO(auth): no authentication endpoint exists yet (JWT at the gateway, maybe Keycloak).
   // Add it here once it is defined — do not guess it.

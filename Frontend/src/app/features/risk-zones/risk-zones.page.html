@@ -2,7 +2,14 @@
   eyebrow="Analyse du risque"
   title="Zones à risque"
   subtitle="Le risque d'inondation des zones où se trouvent vos logements, et la vigilance du moment."
-/>
+>
+  @if (isAdmin()) {
+    <a mat-stroked-button routerLink="gestion">
+      <mat-icon>admin_panel_settings</mat-icon>
+      Gestion des zones
+    </a>
+  }
+</app-page-header>
 
 @if (loading()) {
   <div class="skeleton skeleton--map" aria-busy="true" aria-label="Chargement des zones"></div>
@@ -33,9 +40,7 @@
         <h2>{{ levelMeta[row.zone.last_level].label }} à {{ row.zone.name }}</h2>
         <p>{{ levelMeta[row.zone.last_level].advice }}</p>
       </div>
-      <button mat-stroked-button type="button" (click)="showZone(row.zone.id)">
-        Voir la zone
-      </button>
+      <button mat-stroked-button type="button" (click)="showZone(row.zone.id)">Voir la zone</button>
     </section>
   }
 

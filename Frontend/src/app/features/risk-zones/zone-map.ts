@@ -28,7 +28,12 @@ const MARKER_SIZE = 38;
  */
 @Component({
   selector: 'app-zone-map',
-  template: `<div #map class="gr-zmap" role="application" aria-label="Carte des zones à risque"></div>`,
+  template: `<div
+    #map
+    class="gr-zmap"
+    role="application"
+    aria-label="Carte des zones à risque"
+  ></div>`,
   styleUrl: './zone-map.scss',
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
