@@ -1,9 +1,48 @@
+import logging
+from typing import Any
+
+import httpx
 from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+
+class ConfigServerSource(PydanticBaseSettingsSource):
+    """Lit GET {CONFIG_SERVER_URL}/risk-engine-service/{CONFIG_PROFILE} (le même Config Server que les services Spring).
+
+    Priorité : variable d'environnement > .env > Config Server > valeur par défaut.
+    MS5 démarre même si le Config Server est absent.
+    """
+
+    def get_field_value(self, field, field_name):
+        return None, field_name, False  # non utilisé : __call__ renvoie tout d'un coup
+
+    def __call__(self) -> dict[str, Any]:
+        fields = self.settings_cls.model_fields
+        url = self.current_state.get("config_server_url", fields["config_server_url"].default)
+        profile = self.current_state.get("config_profile", fields["config_profile"].default)
+        if not url:
+            return {}
+        try:
+            response = httpx.get(f"{url.rstrip('/')}/risk-engine-service/{profile}", timeout=3)
+            response.raise_for_status()
+            sources = response.json()["propertySources"]
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            logger.warning("Config Server indisponible (%s) : .env et valeurs par défaut utilisés", exc)
+            return {}
+        values: dict[str, Any] = {}
+        for source in reversed(sources):  # la première source est prioritaire : elle est appliquée en dernier
+            values.update(source["source"])
+        return {key: value for key, value in values.items() if key in fields}  # ignore les clés Spring communes
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Config Server ; vide = ne pas l'utiliser
+    config_server_url: str = "http://localhost:8888"
+    config_profile: str = "default"
 
     app_name: str = "risk-engine-service"
     app_version: str = "1.0.0"
@@ -39,6 +78,11 @@ class Settings(BaseSettings):
     # Vide = météo SIMULATED. Sinon API de type Open-Meteo (voir app/clients/weather.py)
     weather_api_url: str = ""
     weather_api_key: str = ""
+
+    @classmethod
+    def settings_customise_sources(cls, settings_cls, init_settings, env_settings, dotenv_settings,
+                                   file_secret_settings):
+        return init_settings, env_settings, dotenv_settings, ConfigServerSource(settings_cls)
 
     @property
     def database_url(self) -> str:

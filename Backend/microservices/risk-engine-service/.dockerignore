@@ -1,0 +1,5 @@
+# Liste blanche : ni .venv, ni .env (mots de passe) dans l'image
+*
+!requirements.txt
+!app
+**/__pycache__

@@ -53,7 +53,7 @@ public class QuoteServiceImpl implements IQuoteService {
     }
     @Override
     public Quote createFromDemande(DemandeDevisDto d) {
-        BigDecimal franchise = d.franchise() != null ? d.franchise() : pricing.standardDeductible();
+        BigDecimal franchise = d.franchise() != null ? d.franchise() : pricing.getStandardDeductible();
         premiumCalculator.verifier(d.valeur(), d.type(), franchise);                // 400 avant d'appeler MS5
         ZoneRiskCache zone = zoneScoreProvider.currentZone(d.zoneId());            // S3 : MS5, sinon cache
         IPremiumCalculator.Premium prime = premiumCalculator.calculerPrime(
@@ -159,7 +159,7 @@ public class QuoteServiceImpl implements IQuoteService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Le logement et la zone d'un devis ne changent pas : créez un nouveau devis");
         }
-        BigDecimal franchise = r.deductible() != null ? r.deductible() : pricing.standardDeductible();
+        BigDecimal franchise = r.deductible() != null ? r.deductible() : pricing.getStandardDeductible();
         // Tarif garanti 30 jours : recalcul avec le score ENREGISTRÉ dans le devis (pas d'appel à MS5)
         IPremiumCalculator.Premium prime = premiumCalculator.calculerPrime(
                 r.insuredValue(), existing.getZoneScore(), r.type(),

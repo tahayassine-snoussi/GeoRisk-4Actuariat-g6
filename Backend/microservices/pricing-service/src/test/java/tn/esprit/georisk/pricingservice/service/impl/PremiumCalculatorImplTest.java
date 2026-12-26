@@ -8,7 +8,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.PropertiesPropertySource;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.support.PropertiesLoaderUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Test unitaire de la formule (sans Spring, Keycloak, RabbitMQ ni MS5) :
  * PP = V x 0,001 x C_zone x C_type x C_etage x C_age x C_franchise ; PA = PP x 1,15 x 1,10 x 1,10.
  *
- * Les paramètres sont lus dans le vrai application.properties : si quelqu'un change un coefficient,
+ * Les paramètres sont lus dans le vrai pricing-service.properties du Config Server : si quelqu'un change un coefficient,
  * ce test le signale.
  */
 class PremiumCalculatorImplTest {
@@ -34,7 +34,8 @@ class PremiumCalculatorImplTest {
 
     @BeforeAll
     static void loadRealParameters() throws Exception {
-        var props = PropertiesLoaderUtils.loadProperties(new ClassPathResource("application.properties"));
+        var props = PropertiesLoaderUtils.loadProperties(new FileSystemResource(
+                "../../config-server/src/main/resources/config-repo/pricing-service.properties"));
         var binder = new Binder(ConfigurationPropertySources.from(new PropertiesPropertySource("app", props)));
         calc = new PremiumCalculatorImpl(binder.bind("pricing", PricingProperties.class).get());
     }

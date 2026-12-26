@@ -46,6 +46,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // Rechargement de la configuration (tarifs) sans redémarrer : ADMIN seulement
+                        .requestMatchers("/actuator/refresh").hasRole("ADMIN")
                         // S2 (MS1 -> MS3) et S5 (MS2 -> MS3) : Feign sans jeton, jamais routés par la gateway
                         .requestMatchers("/internal/**").permitAll()
                         // Console H2 : développement uniquement, et seulement depuis cette machine

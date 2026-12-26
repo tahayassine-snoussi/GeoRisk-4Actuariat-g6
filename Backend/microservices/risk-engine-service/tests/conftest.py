@@ -1,3 +1,7 @@
+import os
+
+os.environ["CONFIG_SERVER_URL"] = ""  # avant "import app" : les tests n'appellent pas le Config Server
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
