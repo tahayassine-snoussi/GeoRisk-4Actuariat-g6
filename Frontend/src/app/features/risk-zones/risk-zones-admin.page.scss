@@ -86,3 +86,17 @@
     color: var(--gr-danger);
   }
 }
+
+.row-actions {
+  flex-wrap: nowrap;
+  gap: 0;
+
+  .delete:not(:disabled) {
+    color: var(--gr-danger);
+  }
+}
+
+app-risk-alerts {
+  display: block;
+  margin-top: var(--gr-space-5);
+}

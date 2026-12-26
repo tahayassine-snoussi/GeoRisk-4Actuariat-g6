@@ -24,8 +24,10 @@ export const API_ROUTES = {
   },
   risk: {
     service: 'RISK-ENGINE-SERVICE',
-    /** Read only (GET): the gateway strips /api and calls /zones on MS5. */
+    /** GET: everyone. POST / PUT / DELETE: ADMIN role, checked by the gateway. */
     zones: '/api/zones',
+    /** GET only, ADMIN role checked by the gateway. */
+    alerts: '/api/alerts',
     /** POST only, ADMIN role checked by the gateway. */
     weatherSimulations: '/api/weather-simulations',
   },

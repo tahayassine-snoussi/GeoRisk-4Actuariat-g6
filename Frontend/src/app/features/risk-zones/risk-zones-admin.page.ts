@@ -10,14 +10,18 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { RiskApi } from '@core/api/risk.api';
 import { RiskEvaluation, RiskZone, WeatherSimulationRequest } from '@core/models';
+import { NotifyService } from '@core/notifications/notify.service';
 import { PageHeader } from '@shared/ui/page-header/page-header';
 import { scoreLevel } from '../quotes/quote.helpers';
+import { DeleteZoneDialog } from './delete-zone.dialog';
+import { RiskAlerts } from './risk-alerts';
 import {
   LEVEL_META,
   LEVEL_TONE,
@@ -25,11 +29,11 @@ import {
   riskErrorMessage,
   simulationErrorMessage,
 } from './risk-zone.helpers';
+import { ZoneFormData, ZoneFormDialog } from './zone-form.dialog';
 
 /**
- * MS5 — "Gestion des zones" (ADMIN): every zone, and the rain simulation used for the demo.
- * TODO(gateway): alerts (GET /alerts, /alerts/stats) and zone creation / edition / deletion exist
- * in MS5 but have no gateway route yet, so they are not offered here.
+ * MS5 — "Gestion des zones" (ADMIN): every zone (creation, edition, deletion), the rain
+ * simulation used for the demo, and the alerts already issued (risk-alerts.ts).
  */
 @Component({
   selector: 'app-risk-zones-admin-page',
@@ -43,6 +47,7 @@ import {
     MatInputModule,
     RouterLink,
     PageHeader,
+    RiskAlerts,
   ],
   templateUrl: './risk-zones-admin.page.html',
   // Same look as the other admin pages.
@@ -52,6 +57,9 @@ import {
 export class RiskZonesAdminPage {
   private readonly api = inject(RiskApi);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly dialog = inject(MatDialog);
+  private readonly notify = inject(NotifyService);
+  private readonly alerts = viewChild(RiskAlerts);
   private readonly simulationEl = viewChild<ElementRef<HTMLElement>>('simulation');
 
   protected readonly levelMeta = LEVEL_META;
@@ -116,6 +124,47 @@ export class RiskZonesAdminPage {
     this.simulationEl()?.nativeElement.scrollIntoView({ block: 'start' });
   }
 
+  /** Creates a zone, or edits the given one. */
+  protected openForm(zone?: RiskZone): void {
+    this.dialog
+      .open<ZoneFormDialog, ZoneFormData, RiskZone>(ZoneFormDialog, {
+        data: { zone, others: this.zones().filter((z) => z.id !== zone?.id) },
+        width: '720px',
+        maxWidth: '96vw',
+        autoFocus: 'first-tabbable',
+      })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.notify.success(
+          zone
+            ? `${saved.name} est modifiée. Score : ${saved.zone_score}/100.`
+            : `${saved.name} est créée (${saved.id}). Score : ${saved.zone_score}/100.`,
+        );
+        this.refresh();
+      });
+  }
+
+  protected remove(zone: RiskZone): void {
+    this.dialog
+      .open<DeleteZoneDialog, RiskZone, boolean>(DeleteZoneDialog, {
+        data: zone,
+        width: '520px',
+        maxWidth: '96vw',
+        autoFocus: 'first-tabbable',
+      })
+      .afterClosed()
+      .subscribe((deleted) => {
+        if (!deleted) return;
+        this.notify.success(`${zone.name} est supprimée.`);
+        if (this.form.controls.zoneId.value === zone.id) this.form.controls.zoneId.setValue('');
+        this.pending.set(null);
+        this.result.set(null);
+        this.refresh();
+        this.alerts()?.load();
+      });
+  }
+
   protected ask(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -135,6 +184,7 @@ export class RiskZonesAdminPage {
         this.result.set(evaluation);
         this.endSimulation();
         this.refresh();
+        this.alerts()?.load();
       },
       error: (err: unknown) => {
         this.simulationError.set(simulationErrorMessage(err));

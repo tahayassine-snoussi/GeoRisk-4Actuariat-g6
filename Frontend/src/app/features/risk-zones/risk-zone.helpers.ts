@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ServiceDegradedError } from '@core/api/degraded';
-import { RiskLevel } from '@core/models';
+import { RiskAlertOutcome, RiskLevel } from '@core/models';
 
 /**
  * MS5 handles two different notions (see the technical file):
@@ -66,4 +66,31 @@ export function simulationErrorMessage(error: unknown): string {
     if (error.status === 404) return 'Cette zone n’existe plus. Actualisez la page.';
   }
   return 'La simulation a échoué. Actualisez les zones avant de relancer.';
+}
+
+export const OUTCOME_META: Record<RiskAlertOutcome, { label: string; tone: string; icon: string }> =
+  {
+    PENDING: { label: 'En attente', tone: 'navy', icon: 'schedule' },
+    CONFIRMED: { label: 'Confirmée', tone: 'green', icon: 'verified' },
+    FALSE_ALARM: { label: 'Fausse alerte', tone: 'muted', icon: 'cancel' },
+  };
+
+/** MS5 sends UTC dates without "Z"; without this, the browser would read them as local time. */
+export function utcDate(value: string): Date {
+  return new Date(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`);
+}
+
+export function zoneErrorMessage(error: unknown): string {
+  if (error instanceof ServiceDegradedError) {
+    return 'Le service d’analyse du risque n’a pas répondu. Actualisez la page avant de recommencer.';
+  }
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 0) return 'Le serveur est injoignable. Réessayez dans un instant.';
+    if (error.status === 401) return 'Votre session a expiré, reconnectez-vous.';
+    if (error.status === 403) return 'Accès refusé : réservé aux administrateurs.';
+    if (error.status === 404) return 'Cette zone n’existe plus. Actualisez la page.';
+    if (error.status === 409) return 'Cette zone existe déjà.';
+    if (error.status === 422) return 'Certaines valeurs sont refusées : vérifiez le formulaire.';
+  }
+  return 'L’opération a échoué. Réessayez dans un instant.';
 }

@@ -1,0 +1,58 @@
+// Shared by zone-form.dialog.ts and delete-zone.dialog.ts.
+.title.mat-mdc-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: var(--gr-space-3);
+  padding-top: var(--gr-space-5);
+}
+
+.title__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--gr-radius-md);
+  background: var(--gr-danger-100);
+  color: var(--gr-danger);
+}
+
+.grid {
+  display: grid;
+  gap: var(--gr-space-3) var(--gr-space-4);
+  margin-bottom: var(--gr-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  padding-top: var(--gr-space-2);
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+mat-form-field {
+  width: 100%;
+}
+
+.hint {
+  margin: 0 0 var(--gr-space-2);
+  font-size: 0.9rem;
+  color: var(--gr-ink-muted);
+}
+
+.alert {
+  margin: var(--gr-space-3) 0 0;
+  padding: var(--gr-space-3) var(--gr-space-4);
+  border-radius: var(--gr-radius-md);
+  background: var(--gr-danger-100);
+  color: var(--gr-danger);
+  font-weight: 600;
+}
+
+.dialog-actions {
+  gap: var(--gr-space-2);
+  padding: var(--gr-space-3) var(--gr-space-5) var(--gr-space-5);
+}
+
+.danger {
+  --mat-button-filled-container-color: var(--gr-danger);
+  --mat-button-filled-label-text-color: #fff;
+}

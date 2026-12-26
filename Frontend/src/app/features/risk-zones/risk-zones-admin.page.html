@@ -1,7 +1,7 @@
 <app-page-header
   eyebrow="Administration"
   title="Gestion des zones"
-  subtitle="Suivez le risque de chaque zone et simulez un épisode de pluie."
+  subtitle="Gérez les zones, simulez un épisode de pluie et suivez les alertes."
 >
   <a mat-stroked-button routerLink="/espace/risques">
     <mat-icon>map</mat-icon>
@@ -10,6 +10,10 @@
   <button mat-stroked-button type="button" [disabled]="loading() || running()" (click)="load()">
     <mat-icon>refresh</mat-icon>
     Actualiser
+  </button>
+  <button mat-flat-button class="gr-btn-accent" type="button" (click)="openForm()">
+    <mat-icon>add_location_alt</mat-icon>
+    Ajouter une zone
   </button>
 </app-page-header>
 
@@ -186,7 +190,7 @@
             <th scope="col" class="num">Probabilité 24 h</th>
             <th scope="col" class="num">Crues passées</th>
             <th scope="col" class="num">Indemnités</th>
-            <th scope="col">Action</th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -212,15 +216,36 @@
               <td class="num">{{ z.past_flood_count }}</td>
               <td class="num">{{ z.claims_paid_total | number: '1.0-0' }} TND</td>
               <td>
-                <button
-                  mat-stroked-button
-                  type="button"
-                  [disabled]="running()"
-                  [attr.aria-label]="'Simuler une pluie à ' + z.name"
-                  (click)="choose(z)"
-                >
-                  Simuler
-                </button>
+                <div class="actions row-actions">
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="running()"
+                    [attr.aria-label]="'Simuler une pluie à ' + z.name"
+                    (click)="choose(z)"
+                  >
+                    Simuler
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [disabled]="running()"
+                    [attr.aria-label]="'Modifier ' + z.name"
+                    (click)="openForm(z)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    class="delete"
+                    type="button"
+                    [disabled]="running()"
+                    [attr.aria-label]="'Supprimer ' + z.name"
+                    (click)="remove(z)"
+                  >
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </div>
               </td>
             </tr>
           }
@@ -228,4 +253,6 @@
       </table>
     </div>
   }
+
+  <app-risk-alerts [zones]="zones()" />
 }
