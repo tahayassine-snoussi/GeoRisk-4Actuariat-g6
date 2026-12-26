@@ -67,6 +67,16 @@ Au démarrage, MS5 lance une tâche qui évalue toutes les zones (comme `POST /r
 après un intervalle. Une erreur sur une zone n'arrête pas le cycle. `GET /risk/scheduler` affiche le dernier
 et le prochain cycle. `RISK_SCHEDULER_ENABLED=false` la désactive.
 
+## Météo
+
+- `WEATHER_API_URL` vide : pas de vraie météo ; la pluie vient de la simulation (démo).
+- `WEATHER_API_URL=https://api.open-meteo.com/v1/forecast` (gratuit, sans clé) : avant chaque évaluation automatique,
+  MS5 récupère la pluie heure par heure de chaque zone (`RISK_FETCH_WEATHER=true`). Une nouvelle prévision REAL
+  **remplace** l'ancienne (pas de double comptage) ; les pluies simulées de la démo sont gardées. API en panne :
+  l'évaluation se fait avec les prévisions déjà en base.
+- Simulation (dossier) : `POST /api/weather-simulations` `{ "zoneId": "Z01", "rainMm": 120 }` -> 201, 400, 404
+  (même effet que `POST /risk/simulate/{zone_id}?rain_mm=`).
+
 ## Événements RabbitMQ publiés
 
 Échange topic `georisk.events` (le même que les services Spring), JSON en camelCase.

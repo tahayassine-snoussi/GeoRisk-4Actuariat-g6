@@ -1,0 +1,186 @@
+<app-page-header
+  eyebrow="Analyse du risque"
+  title="Zones à risque"
+  subtitle="Le risque d'inondation des zones où se trouvent vos logements, et la vigilance du moment."
+/>
+
+@if (loading()) {
+  <div class="skeleton skeleton--map" aria-busy="true" aria-label="Chargement des zones"></div>
+} @else if (error(); as message) {
+  <section class="state state--error" role="alert">
+    <mat-icon aria-hidden="true">cloud_off</mat-icon>
+    <h2>Zones indisponibles</h2>
+    <p>{{ message }}</p>
+    <button mat-flat-button class="gr-btn-accent" type="button" (click)="load()">
+      <mat-icon>refresh</mat-icon>
+      Réessayer
+    </button>
+  </section>
+} @else if (zones().length === 0) {
+  <section class="state">
+    <mat-icon aria-hidden="true">map</mat-icon>
+    <h2>Aucune zone enregistrée</h2>
+  </section>
+} @else {
+  <!-- ===== Warnings on the user's zones ===== -->
+  @for (row of warnings(); track row.zone.id) {
+    <section
+      class="warning warning--{{ row.zone.last_level.toLowerCase() }}"
+      [attr.role]="row.zone.last_level === 'RED' ? 'alert' : 'status'"
+    >
+      <mat-icon aria-hidden="true">{{ levelMeta[row.zone.last_level].icon }}</mat-icon>
+      <div>
+        <h2>{{ levelMeta[row.zone.last_level].label }} à {{ row.zone.name }}</h2>
+        <p>{{ levelMeta[row.zone.last_level].advice }}</p>
+      </div>
+      <button mat-stroked-button type="button" (click)="showZone(row.zone.id)">
+        Voir la zone
+      </button>
+    </section>
+  }
+
+  @if (proprietesFailed()) {
+    <p class="note" role="status">
+      Vos logements n'ont pas pu être chargés : la carte montre toutes les zones, sans les vôtres.
+    </p>
+  } @else if (proprietes().length === 0) {
+    <p class="note">
+      Vous n'avez pas encore de logement.
+      <a routerLink="/espace/proprietes">Ajoutez-en un</a> pour voir sa zone ici.
+    </p>
+  }
+
+  <div class="layout" #layout>
+    <!-- ===== Map ===== -->
+    <section class="panel map" aria-labelledby="map-title">
+      <header class="panel__head">
+        <h2 id="map-title">Carte des zones</h2>
+        <div class="map__actions">
+          @if (ownedIds().size) {
+            <button mat-button type="button" (click)="showMine()">
+              <mat-icon>home</mat-icon>
+              Mes zones
+            </button>
+          }
+          <button mat-button type="button" (click)="showAll()">
+            <mat-icon>zoom_out_map</mat-icon>
+            Toutes
+          </button>
+        </div>
+      </header>
+      <app-zone-map
+        [zones]="zones()"
+        [selectedId]="selectedId()"
+        [ownedIds]="ownedIds()"
+        (picked)="selectedId.set($event)"
+      />
+      <ul class="legend" aria-label="Légende de la carte">
+        <li><span class="dot dot--low"></span>Score sous 30</li>
+        <li><span class="dot dot--medium"></span>30 à 59</li>
+        <li><span class="dot dot--high"></span>60 et plus</li>
+        <li><span class="dot dot--ring"></span>Vigilance orange ou rouge</li>
+        <li><mat-icon aria-hidden="true">home</mat-icon>Vous y avez un logement</li>
+      </ul>
+    </section>
+
+    <!-- ===== Detail of the chosen zone ===== -->
+    @if (selected(); as row) {
+      <section class="panel detail" aria-labelledby="zone-title" aria-live="polite">
+        <header>
+          <p class="gr-muted detail__id">Zone {{ row.zone.id }}</p>
+          <h2 id="zone-title" class="detail__name">{{ row.zone.name }}</h2>
+        </header>
+
+        <div class="gauge gauge--{{ scoreLevel(row.zone.zone_score) }}">
+          <div class="gauge__head">
+            <span>{{ scoreLabel[scoreLevel(row.zone.zone_score)] }}</span>
+            <strong>{{ row.zone.zone_score }} / 100</strong>
+          </div>
+          <div
+            class="gauge__track"
+            role="meter"
+            aria-label="Score de risque de la zone"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="row.zone.zone_score"
+          >
+            <div class="gauge__fill" [style.width.%]="row.zone.zone_score"></div>
+          </div>
+          <p class="gr-muted detail__hint">
+            Ce score sert à calculer la prime de vos nouveaux devis : plus il est élevé, plus la
+            prime l'est aussi.
+          </p>
+        </div>
+
+        <div class="level level--{{ row.zone.last_level.toLowerCase() }}">
+          <mat-icon aria-hidden="true">{{ levelMeta[row.zone.last_level].icon }}</mat-icon>
+          <div>
+            <strong>{{ levelMeta[row.zone.last_level].label }}</strong>
+            <p>
+              Probabilité d'inondation sur 24 h :
+              {{ row.zone.last_probability | percent: '1.0-0' }}
+            </p>
+          </div>
+        </div>
+
+        <dl class="facts">
+          <div>
+            <dt>Altitude</dt>
+            <dd>{{ row.zone.altitude_m | number: '1.0-0' }} m</dd>
+          </div>
+          <div>
+            <dt>Cours d'eau à</dt>
+            <dd>{{ row.zone.river_distance_km | number: '1.0-1' }} km</dd>
+          </div>
+          <div>
+            <dt>Crues passées</dt>
+            <dd>{{ row.zone.past_flood_count }}</dd>
+          </div>
+        </dl>
+
+        @if (row.proprietes.length) {
+          <div>
+            <h3 class="detail__sub">Vos logements dans cette zone</h3>
+            <ul class="homes">
+              @for (p of row.proprietes; track p.idPropriete) {
+                <li>
+                  <mat-icon aria-hidden="true">home</mat-icon>
+                  <span>{{ p.adresse }}, {{ p.ville }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </section>
+    }
+  </div>
+
+  <!-- ===== All the zones (same choice as the map, for the keyboard) ===== -->
+  <section class="panel" aria-labelledby="list-title">
+    <h2 id="list-title">Toutes les zones</h2>
+    <ul class="zones">
+      @for (row of rows(); track row.zone.id) {
+        <li>
+          <button
+            type="button"
+            class="zone"
+            [class.active]="row.zone.id === selectedId()"
+            [attr.aria-pressed]="row.zone.id === selectedId()"
+            (click)="showZone(row.zone.id)"
+          >
+            <span class="zone__score dot--{{ scoreLevel(row.zone.zone_score) }}">{{
+              row.zone.zone_score
+            }}</span>
+            <span class="zone__text">
+              <strong>{{ row.zone.name }}</strong>
+              <span class="gr-muted">{{ levelMeta[row.zone.last_level].label }}</span>
+            </span>
+            @if (row.proprietes.length) {
+              <mat-icon aria-label="Vous y avez un logement" role="img">home</mat-icon>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+}

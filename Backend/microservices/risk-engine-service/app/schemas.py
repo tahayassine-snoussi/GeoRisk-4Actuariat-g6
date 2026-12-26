@@ -92,6 +92,16 @@ class AlertStatsOut(BaseModel):
 
 # ----------------------------- Risque -----------------------------
 
+class WeatherSimulationIn(BaseModel):
+    """POST /api/weather-simulations (dossier) : épisode de pluie simulé pour la démonstration."""
+
+    zone_id: str = Field(min_length=1, validation_alias=AliasChoices("zoneId", "zone_id"), examples=["Z01"])
+    rain_mm: float = Field(ge=0, le=1000, validation_alias=AliasChoices("rainMm", "rain_mm"),
+                           description="Pluie prévue (mm)", examples=[120])
+    hours_ahead: int = Field(default=1, ge=1, le=24, validation_alias=AliasChoices("hoursAhead", "hours_ahead"),
+                             description="Dans combien d'heures (1 à 24)")
+
+
 class EvaluationOut(BaseModel):
     zone_id: str
     zone_score: int
