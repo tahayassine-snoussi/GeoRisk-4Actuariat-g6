@@ -36,7 +36,7 @@ def _forecast(Session, zone_id, rain_mm):
 
 def test_cycle_evaluates_every_zone(factory):
     result = scheduler.run_evaluation_cycle(factory, 24)
-    assert result == {"zones_evaluated": 10, "alerts_created": [], "errors": {}}
+    assert result == {"zones_evaluated": 10, "alerts_created": [], "errors": {}, "weather_fetched": []}
 
 
 def test_two_cycles_with_heavy_rain_create_an_alert(factory):

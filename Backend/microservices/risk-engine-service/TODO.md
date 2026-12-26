@@ -14,5 +14,7 @@
 - [ ] RabbitMQ : consommer `claim.preclaim.dismissed` (format à valider avec MS4)
 - [ ] Confirmer seulement l'alerte `alertId` dans `process_claim_settled` (module alertes)
 - [x] Planification : évaluation automatique (`app/scheduler.py`, `RISK_EVALUATION_INTERVAL_SECONDS`)
-- [ ] Planification : récupérer la météo réelle avant chaque cycle (module ingestion météo)
-- [ ] Tester `WEATHER_API_URL` contre l'API météo réelle
+- [x] Planification : récupérer la météo réelle avant chaque cycle (`RISK_FETCH_WEATHER`, si `WEATHER_API_URL` est rempli)
+- [x] Tester `WEATHER_API_URL` contre l'API météo réelle (Open-Meteo)
+- [x] Route du dossier `POST /api/weather-simulations` (201, 400, 404)
+- [ ] Gateway : router `POST /api/weather-simulations` vers MS5

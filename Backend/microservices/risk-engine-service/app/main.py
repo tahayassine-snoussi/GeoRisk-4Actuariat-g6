@@ -46,6 +46,7 @@ app.include_router(actuator.router)
 app.include_router(zones.router)
 app.include_router(weather.router)
 app.include_router(risk.router)
+app.include_router(risk.api_router)        # POST /api/weather-simulations
 app.include_router(alerts.router)
 app.include_router(events.router)
 
