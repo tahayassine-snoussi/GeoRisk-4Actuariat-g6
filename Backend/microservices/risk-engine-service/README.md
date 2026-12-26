@@ -40,7 +40,7 @@ Au premier démarrage : tables créées et **10 zones de démonstration (Z01..Z1
 2. **Probabilité** (0..1) : pluie prévue cumulée sur l'horizon (24 h) / 100 mm, amplifiée par le score de la zone (x0.5 à x1).
 3. **Niveau** : < 0.25 GREEN, < 0.5 YELLOW, < 0.75 ORANGE, sinon RED.
 4. **Alerte** : créée si le niveau est au moins ORANGE sur **deux évaluations consécutives** (`last_level`). Pas de doublon tant qu'une alerte est active.
-5. **Apprendre** : un `claim.settled` confirme les alertes en attente (CONFIRMED), ce qui augmente `N` donc le score (+5 par alerte, +20 au plus) ; une alerte expirée sans sinistre devient FALSE_ALARM et ne compte pas. `GET /alerts/stats` donne la précision.
+5. **Apprendre** : un `claim.settled` confirme l'alerte citée par `alertId`, même expirée, ou les alertes en attente de la zone s'il n'y en a pas (CONFIRMED), ce qui augmente `N` donc le score (+5 par alerte, +20 au plus) ; une alerte expirée sans sinistre devient FALSE_ALARM et ne compte pas. `GET /alerts/stats` donne la précision.
 
 Les seuils et poids sont dans `app/services/scoring.py` : ce sont des valeurs de départ à ajuster avec le groupe.
 
@@ -59,6 +59,7 @@ Les seuils et poids sont dans `app/services/scoring.py` : ce sont des valeurs de
 | PATCH | `/alerts/{id}/outcome` | forcer un résultat |
 | POST | `/alerts/close-expired` | expirées sans sinistre -> FALSE_ALARM |
 | POST | `/events/claim-settled` | simule l'événement RabbitMQ du claims-service (idempotent) |
+| POST | `/events/preclaim-dismissed` | simule `claim.preclaim.dismissed` (idempotent) |
 
 ## Évaluation automatique
 
@@ -90,12 +91,13 @@ et le prochain cycle. `RISK_SCHEDULER_ENABLED=false` la désactive.
 
 | Clé | File (DLQ) | Corps attendu | Effet |
 |---|---|---|---|
-| `claim.settled` (MS4) | `risk-engine.claim.settled` (`.dlq`) | `{ eventId, claimId, zoneId, alertId, paidAmount }` | alertes confirmées, score recalculé, `risk.zone.updated` publié |
+| `claim.settled` (MS4) | `risk-engine.claim.settled` (`.dlq`) | `{ eventId, claimId, zoneId, alertId, paidAmount }` | alerte `alertId` confirmée (même expirée), score recalculé, `risk.zone.updated` publié |
+| `claim.preclaim.dismissed` (MS4) | `risk-engine.claim.preclaim.dismissed` (`.dlq`) | `{ eventId, claimId, zoneId, alertId }` | l'alerte devient FALSE_ALARM à son expiration, si aucun sinistre n'est payé d'ici là (la fermer pendant la pluie enverrait une nouvelle alerte) |
 
 `app/consumer.py` : thread dédié, reconnexion automatique toutes les 5 s. Message illisible, zone inconnue ou
 erreur inattendue -> DLQ ; base indisponible -> remis dans la file et réessayé. Un même `eventId` n'est traité qu'une fois.
 `POST /events/claim-settled` reste disponible pour la démo (ancien format `event_id, zone_id, amount` ou format MS4).
-`claim.preclaim.dismissed` : à faire quand le format est validé avec MS4.
+`POST /events/preclaim-dismissed` fait de même pour un pré-sinistre écarté.
 
 Publication « au mieux » (`app/messaging.py`) : si RabbitMQ est arrêté, on journalise sans faire échouer la requête.
 Les zones de démonstration du premier démarrage ne sont pas publiées (MS3 a les mêmes). `RABBITMQ_ENABLED=false` désactive l'envoi.

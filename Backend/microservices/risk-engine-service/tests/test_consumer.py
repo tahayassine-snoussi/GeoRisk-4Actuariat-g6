@@ -1,4 +1,4 @@
-"""Consommateur claim.settled : ACK, DLQ (REJECT) ou nouvel essai (RETRY) selon le message."""
+"""Consommateur claim.settled et claim.preclaim.dismissed : ACK, DLQ (REJECT) ou nouvel essai (RETRY) selon le message."""
 import json
 from datetime import timedelta
 
@@ -99,3 +99,128 @@ def test_consumer_disabled(monkeypatch, factory):
     from app.config import settings
     monkeypatch.setattr(settings, "rabbitmq_enabled", False)
     assert consumer.start(factory) is None
+
+
+def _add_alert(Session, alert_id, hours_ago, zone_id="Z01", outcome=Outcome.PENDING):
+    with Session() as db:
+        start = utcnow() - timedelta(hours=hours_ago)
+        db.add(HazardAlert(id=alert_id, zone_id=zone_id, level=AlertLevel.RED, probability=0.9,
+                           valid_from=start, valid_to=start + timedelta(hours=24), outcome=outcome))
+        db.commit()
+
+
+@pytest.mark.parametrize("outcome", [Outcome.PENDING, Outcome.FALSE_ALARM])
+def test_claim_paid_after_expiry_confirms_its_alert(factory, outcome):
+    """Paiement 5 jours après l'alerte : elle est confirmée et le score monte."""
+    _add_alert(factory, "OLD", hours_ago=120, outcome=outcome)
+    assert consumer.handle_claim_settled(_msg(alertId="OLD"), factory) == consumer.ACK
+    with factory() as db:
+        assert db.get(HazardAlert, "OLD").outcome == Outcome.CONFIRMED
+        assert db.get(Zone, "Z01").zone_score == 69
+
+
+def test_only_the_alert_of_the_claim_is_confirmed(factory):
+    _add_alert(factory, "OLD", hours_ago=120)
+    _add_alert(factory, "NEW", hours_ago=1)
+    consumer.handle_claim_settled(_msg(alertId="OLD"), factory)
+    with factory() as db:
+        assert db.get(HazardAlert, "NEW").outcome == Outcome.PENDING
+
+
+def test_two_claims_of_one_alert_raise_the_score_once(factory):
+    _add_alert(factory, "OLD", hours_ago=120)
+    for event_id in ("e1", "e2"):
+        consumer.handle_claim_settled(_msg(eventId=event_id, alertId="OLD"), factory)
+    with factory() as db:
+        assert db.get(Zone, "Z01").zone_score == 69
+
+
+@pytest.mark.parametrize("alert_id", ["inconnue", "AUTRE"])
+def test_unknown_alert_falls_back_to_pending_ones(factory, alert_id):
+    _add_alert(factory, "AUTRE", hours_ago=1, zone_id="Z02")
+    _add_alert(factory, "NEW", hours_ago=1)
+    assert consumer.handle_claim_settled(_msg(alertId=alert_id), factory) == consumer.ACK
+    with factory() as db:
+        assert db.get(HazardAlert, "NEW").outcome == Outcome.CONFIRMED
+        assert db.get(HazardAlert, "AUTRE").outcome == Outcome.PENDING
+
+
+# ----------------------------- claim.preclaim.dismissed -----------------------------
+
+def _dismissed(**fields) -> bytes:
+    body = {"eventId": "dis-1", "claimId": 12, "zoneId": "Z01", "alertId": "A1"}
+    body.update(fields)
+    return json.dumps(body).encode()
+
+
+def _alert(Session, hours_ago=1, outcome=Outcome.PENDING):
+    with Session() as db:
+        start = utcnow() - timedelta(hours=hours_ago)
+        db.add(HazardAlert(id="A1", zone_id="Z01", level=AlertLevel.RED, probability=0.9, valid_from=start,
+                           valid_to=start + timedelta(hours=24), outcome=outcome))
+        db.commit()
+
+
+def _outcome(Session):
+    with Session() as db:
+        return db.get(HazardAlert, "A1").outcome
+
+
+def test_dismissed_active_alert_waits_for_its_expiry(factory, published):
+    """Encore valable : elle reste PENDING, sinon l'évaluation suivante enverrait une nouvelle alerte."""
+    from app.services import risk
+    from app.models import ReadingSource, ReadingType
+    _alert(factory)
+    assert consumer.handle_preclaim_dismissed(_dismissed(), factory) == consumer.ACK
+    assert _outcome(factory) == Outcome.PENDING
+    with factory() as db:
+        risk.add_reading(db, "Z01", ReadingType.FORECAST, ReadingSource.SIMULATED,
+                         utcnow() + timedelta(hours=1), 120)
+        zone = db.get(Zone, "Z01")
+        risk.evaluate_zone(db, zone)
+        assert risk.evaluate_zone(db, zone).alert_created is False
+        assert zone.zone_score == 64
+    assert published == []                                    # ni nouvelle alerte, ni nouveau score
+
+
+def test_dismissed_expired_alert_is_a_false_alarm(factory):
+    _alert(factory, hours_ago=30)
+    assert consumer.handle_preclaim_dismissed(_dismissed(), factory) == consumer.ACK
+    assert _outcome(factory) == Outcome.FALSE_ALARM
+
+
+def test_neighbour_claim_still_confirms_after_a_dismissal(factory):
+    _alert(factory)
+    consumer.handle_preclaim_dismissed(_dismissed(), factory)
+    assert consumer.handle_claim_settled(_msg(), factory) == consumer.ACK
+    assert _outcome(factory) == Outcome.CONFIRMED
+
+
+def test_dismissal_never_cancels_a_confirmed_alert(factory):
+    _alert(factory, hours_ago=30, outcome=Outcome.CONFIRMED)
+    assert consumer.handle_preclaim_dismissed(_dismissed(), factory) == consumer.ACK
+    assert _outcome(factory) == Outcome.CONFIRMED
+
+
+def test_dismissed_twice_is_processed_once(factory):
+    _alert(factory)
+    assert consumer.handle_preclaim_dismissed(_dismissed(), factory) == consumer.ACK
+    assert consumer.handle_preclaim_dismissed(_dismissed(), factory) == consumer.ACK
+    with factory() as db:
+        assert len(db.scalars(select(ProcessedEvent)).all()) == 1
+
+
+@pytest.mark.parametrize("alert_id", [None, "inconnue"])
+def test_dismissed_without_known_alert_is_acked(factory, alert_id):
+    assert consumer.handle_preclaim_dismissed(_dismissed(alertId=alert_id), factory) == consumer.ACK
+
+
+@pytest.mark.parametrize("body", [b"pas du json", _dismissed(zoneId=None), _dismissed(zoneId="Z99")])
+def test_bad_dismissed_message_goes_to_dlq(factory, body):
+    assert consumer.handle_preclaim_dismissed(body, factory) == consumer.REJECT
+
+
+def test_dismissed_http_route(client):
+    response = client.post("/events/preclaim-dismissed",
+                           json={"eventId": "d", "claimId": 3, "zoneId": "Z02", "alertId": None})
+    assert response.status_code == 200 and response.json()["status"] == "PROCESSED"

@@ -10,6 +10,13 @@ from app.services.zones import seed_zones
 
 
 @pytest.fixture(autouse=True)
+def no_real_weather(monkeypatch):
+    """Le .env local peut contenir WEATHER_API_URL : les tests n'appellent jamais la vraie météo."""
+    from app.config import settings
+    monkeypatch.setattr(settings, "weather_api_url", "")
+
+
+@pytest.fixture(autouse=True)
 def published(monkeypatch):
     """Aucun RabbitMQ pendant les tests : les messages publiés sont gardés dans cette liste."""
     from app import messaging

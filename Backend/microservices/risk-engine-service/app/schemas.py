@@ -129,9 +129,20 @@ class ClaimSettledEvent(BaseModel):
     alert_id: str | None = Field(default=None, validation_alias=AliasChoices("alertId", "alert_id"))
 
 
+class PreclaimDismissedEvent(BaseModel):
+    """claim.preclaim.dismissed (MS4 -> MS5) : le propriétaire écarte le pré-sinistre ouvert par une alerte.
+    Format de MS4 : { eventId, claimId, zoneId, alertId }."""
+
+    event_id: str = Field(min_length=1, max_length=100, validation_alias=AliasChoices("eventId", "event_id"))
+    zone_id: str = Field(min_length=1, validation_alias=AliasChoices("zoneId", "zone_id"))
+    claim_id: int | None = Field(default=None, validation_alias=AliasChoices("claimId", "claim_id"))
+    alert_id: str | None = Field(default=None, validation_alias=AliasChoices("alertId", "alert_id"))
+
+
 class EventResult(BaseModel):
     event_id: str
     status: str  # PROCESSED | ALREADY_PROCESSED
     zone_id: str | None = None
     zone_score: int | None = None
     alerts_confirmed: int = 0
+    alert_outcome: Outcome | None = None  # preclaim.dismissed : résultat de l'alerte concernée
