@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     risk_scheduler_enabled: bool = True
     risk_evaluation_interval_seconds: int = Field(default=3600, ge=10)
     risk_evaluation_horizon_hours: int = Field(default=24, ge=1, le=72)
+    # Avant chaque cycle : récupérer la vraie météo de chaque zone (seulement si WEATHER_API_URL est rempli)
+    risk_fetch_weather: bool = True
 
     # RabbitMQ : publie risk.zone.updated et hazard.alert.issued, écoute claim.settled (même échange que Spring)
     rabbitmq_enabled: bool = True

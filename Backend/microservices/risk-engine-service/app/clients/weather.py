@@ -2,8 +2,8 @@
 
 - WEATHER_API_URL vide  -> données SIMULATED (aléatoires, pour la démo et les tests).
 - WEATHER_API_URL défini -> appel d'une API de type Open-Meteo, par exemple
-  https://api.open-meteo.com/v1/forecast  (relevés REAL).
-  Cette partie réseau n'a pas été testée contre l'API réelle.
+  https://api.open-meteo.com/v1/forecast  (relevés REAL, gratuit et sans clé).
+  Testée contre l'API réelle : une valeur de pluie par heure (mm), dates en UTC.
 """
 import logging
 import random
@@ -33,17 +33,19 @@ def _simulate(hours: int) -> list[tuple[datetime, float]]:
 
 
 def _fetch_real(lat: float, lon: float, hours: int) -> list[tuple[datetime, float]]:
+    # forecast_days compte des journées entières à partir d'aujourd'hui 00:00 : on demande un jour
+    # de plus, sinon le soir il ne reste presque aucune heure « à venir » dans la réponse.
     params = {"latitude": lat, "longitude": lon, "hourly": "precipitation",
-              "forecast_days": max(1, -(-hours // 24)), "timezone": "UTC"}
+              "forecast_days": min(16, -(-hours // 24) + 1), "timezone": "UTC"}
     if settings.weather_api_key:
         params["apikey"] = settings.weather_api_key
     response = httpx.get(settings.weather_api_url, params=params, timeout=10)
     response.raise_for_status()
     hourly = response.json()["hourly"]
-    now = utcnow()
+    start = utcnow().replace(minute=0, second=0, microsecond=0)    # heure en cours comprise
     points = []
     for time_str, rain in zip(hourly["time"], hourly["precipitation"]):
         at = datetime.fromisoformat(time_str)
-        if now <= at <= now + timedelta(hours=hours):
+        if start <= at < start + timedelta(hours=hours):
             points.append((at, float(rain or 0.0)))
     return points

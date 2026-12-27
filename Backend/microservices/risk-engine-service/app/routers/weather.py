@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.clients import weather as weather_client
 from app.database import get_db
 from app.models import ReadingType, WeatherReading, utcnow
 from app.schemas import WeatherReadingCreate, WeatherReadingOut
 from app.services import risk as risk_service
+from app.services import weather as weather_service
 from app.services.zones import get_zone_or_404
 
 router = APIRouter(prefix="/weather", tags=["weather"])
@@ -41,6 +41,5 @@ def list_readings(zone_id: str | None = None, type: ReadingType | None = None,
 def fetch_forecast(zone_id: str, hours: int = Query(24, ge=1, le=72), db: Session = Depends(get_db)):
     """Récupère la prévision (API météo, sinon simulée) et l'enregistre pour la zone."""
     zone = get_zone_or_404(db, zone_id)
-    source, points = weather_client.fetch_forecast(zone.center_lat, zone.center_lon, hours)
-    return [risk_service.add_reading(db, zone.id, ReadingType.FORECAST, source, at, rain)
-            for at, rain in points]
+    _, readings = weather_service.refresh_forecast(db, zone, hours)   # REAL : remplace l'ancienne prévision
+    return readings
