@@ -36,7 +36,8 @@ export interface Claim {
   origin: ClaimOrigin;
   alertId: string | null;
   incidentDate: string;
-  estimatedDamage: number;
+  /** null for a claim opened by an alert: nobody has assessed the damage yet. */
+  estimatedDamage: number | null;
   /** Copied from the policy. null while the claim is PENDING_CHECK. */
   coverageLimit: number | null;
   deductible: number | null;

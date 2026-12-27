@@ -4,8 +4,9 @@
     {{ existing ? "Modifier l'expertise" : 'Ajouter une expertise' }}
     <small>
       Sinistre {{ data.claim.claimNumber }} · survenu le
-      {{ data.claim.incidentDate | date: 'd MMM y' }} · estimé
-      {{ data.claim.estimatedDamage | number: '1.0-0' }} TND par le propriétaire
+      {{ data.claim.incidentDate | date: 'd MMM y' }} @if (data.claim.estimatedDamage !== null) {
+        · estimé {{ data.claim.estimatedDamage | number: '1.0-0' }} TND par le propriétaire
+      }
     </small>
   </span>
 </h2>

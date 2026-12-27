@@ -131,7 +131,7 @@ export const ADMIN_FILTERS: {
  * deductible, capped by the coverage limit, never negative. The admin can change it.
  */
 export function suggestedIndemnity(claim: {
-  estimatedDamage: number;
+  estimatedDamage: number | null;
   coverageLimit: number | null;
   deductible: number | null;
   expertise: { assessedDamage: number | null } | null;

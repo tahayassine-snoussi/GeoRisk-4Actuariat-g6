@@ -20,6 +20,7 @@ import {
   STATUS_META,
   STEPS,
   StatusGroup,
+  httpMessage,
   stepOf,
 } from './claim.helpers';
 
@@ -73,6 +74,9 @@ export class ClaimsPage {
   protected readonly items = signal<Claim[]>([]);
   protected readonly loading = signal(true);
   protected readonly loadError = signal(false);
+
+  /** Pre-claim being confirmed or dismissed: its buttons are disabled meanwhile. */
+  protected readonly answeringId = signal<number | null>(null);
 
   protected readonly query = signal('');
   protected readonly group = signal<StatusGroup>('ALL');
@@ -172,6 +176,35 @@ export class ClaimsPage {
           this.notify.success(`Sinistre ${created.claimNumber} déclaré.`);
         }
       });
+  }
+
+  /** Answer to a claim opened by a flood alert: damage (confirm) or no damage (dismiss). */
+  protected answerPreClaim(claim: Claim, damaged: boolean): void {
+    const question = damaged
+      ? `Confirmer que votre logement a subi des dégâts (sinistre ${claim.claimNumber}) ?`
+      : `Confirmer que vous n'avez aucun dégât ? Le sinistre ${claim.claimNumber} sera classé sans suite.`;
+    if (!confirm(question)) return;
+
+    this.answeringId.set(claim.id);
+    const request = damaged
+      ? this.api.confirmPreClaim(claim.id)
+      : this.api.dismissPreClaim(claim.id);
+    request.subscribe({
+      next: (updated) => {
+        this.answeringId.set(null);
+        this.items.update((list) => list.map((c) => (c.id === updated.id ? updated : c)));
+        this.notify.success(
+          damaged
+            ? `Sinistre ${updated.claimNumber} confirmé : un expert va l'examiner.`
+            : `Sinistre ${updated.claimNumber} classé sans suite.`,
+        );
+      },
+      error: (err: unknown) => {
+        this.answeringId.set(null);
+        this.notify.error(httpMessage(err, "Votre réponse n'a pas pu être enregistrée."));
+        this.load(); // e.g. 409: the insurer has already handled this claim
+      },
+    });
   }
 
   protected open(claim: Claim): void {

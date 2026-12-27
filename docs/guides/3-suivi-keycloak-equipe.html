@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GeoRisk Habitat · Suivi Keycloak : fait, à vérifier, à faire</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .who { display:inline-block; border-radius:6px; padding:1px 8px; font-weight:700; font-size:9pt; color:#fff; }
+  .w-taha { background:#1d7e7c; } .w-mariem { background:#d9774b; } .w-team { background:#1e3a5f; }
+  .check td:first-child { width: 5%; text-align:center; font-weight:700; color:#1e3a5f; }
+  .logic { font-style: italic; color:#1d7e7c; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <p class="eyebrow">GeoRisk Habitat · Groupe 6 · 4e Actuariat</p>
+  <h1>Keycloak : ce qui est fait, à vérifier et à faire</h1>
+  <p>Document de suivi pour Taha, Mariem et toute l'équipe. Chaque étape est reliée à la logique de Keycloak et à l'atelier de la cheffe de module concerné (A1 = sécurisation d'un microservice, A2 = sécurisation de l'API Gateway).</p>
+  <div class="meta">
+    <span>État au 16 décembre 2026</span>
+    <span>Dépôt : branche pricing-service, master du 15/12</span>
+    <span>Keycloak 26.8.2</span>
+  </div>
+</div>
+
+<h2>1. La logique en une page</h2>
+
+<h3>Le badge</h3>
+<p><b>Keycloak</b> est l'accueil d'un immeuble : on y montre son identité et on reçoit un <b>badge</b>, le <b>jeton (JWT)</b>. Le jeton est <b>signé</b> par Keycloak : tout le monde peut vérifier qu'il est authentique avec la clé publique de Keycloak, personne ne peut le falsifier. Il contient : <b>qui</b> (<code>sub</code>), <b>ses rôles</b> (<code>CLIENT</code>, <code>ADMIN</code>), <b>qui l'a délivré</b> (<code>iss</code>, le realm) et <b>sa date d'expiration</b> (environ 5 minutes, puis renouvellement par le <i>refresh token</i>).</p>
+
+<div class="box info"><strong>Un jeton par utilisateur, pas par microservice</strong>
+Quand un utilisateur se connecte, il reçoit <b>un seul</b> jeton, valable pour la gateway et tous les microservices. Les microservices et la gateway ne demandent jamais de jeton pour l'utilisateur : ils <b>vérifient</b> celui qu'on leur présente.</div>
+
+<h3>Deux sortes d'acteurs</h3>
+<table>
+  <tr><th style="width:22%">Acteur</th><th>Rôle</th><th style="width:30%">Ce qu'il faut configurer</th></tr>
+  <tr><td><b>Client Keycloak</b><br><span class="small">(celui qui demande un jeton)</span></td><td>Une application qui va au guichet. <code>georisk-web</code> (Angular) demande un jeton <b>au nom de l'utilisateur</b>. <code>georisk-backend</code> (MS1) demande un jeton <b>au nom de l'application</b>, pour créer des comptes.</td><td>Doit être <b>déclaré dans Keycloak</b>. Public (pas de secret) s'il tourne dans le navigateur, confidentiel (avec secret) s'il tourne sur un serveur.</td></tr>
+  <tr><td><b>Serveur de ressources</b><br><span class="small">(celui qui vérifie le jeton)</span></td><td>La gateway et chaque microservice. Ils contrôlent signature, expiration et émetteur, puis appliquent leurs règles.</td><td>Une seule information : « je fais confiance au realm georisk » (<code>issuer-uri</code>). <b>Rien à créer dans Keycloak, aucun secret.</b></td></tr>
+</table>
+
+<h3>Deux realms, et pourquoi</h3>
+<table>
+  <tr><th style="width:18%">Realm</th><th>Contenu</th><th style="width:34%">Pourquoi</th></tr>
+  <tr><td><b>master</b></td><td>Le realm d'administration de Keycloak, <b>créé automatiquement</b> à l'installation (compte admin/admin). On y a ajouté le client <code>georisk-backend</code>.</td><td>Avec Keycloak 26.8.2, l'API d'administration (création d'utilisateurs) refuse un jeton « machine » venant d'un autre realm. Le compte de service doit donc vivre dans master, avec le rôle <code>admin</code> et le scope <code>kc-admin-api</code>.</td></tr>
+  <tr><td><b>georisk</b></td><td>Le realm de l'application : les utilisateurs (propriétaires), les rôles <code>CLIENT</code> et <code>ADMIN</code>, le client <code>georisk-web</code>.</td><td>C'est lui qui délivre les jetons des utilisateurs. Tous les microservices et la gateway lui font confiance (<code>issuer-uri = …/realms/georisk</code>).</td></tr>
+</table>
+<p class="small">Il n'y a donc que <b>deux realms</b> : master (existe d'office) et georisk (créé par nous). Un troisième realm (par exemple « backend ») ne doit pas exister : voir la vérification V1.</p>
+
+<h3>Gateway, microservice, appels entre services</h3>
+<ul>
+  <li><b>Gateway</b> : « ce badge est-il valide ? » → sinon 401. Elle ne connaît pas le métier.</li>
+  <li><b>Microservice</b> : revérifie le jeton (défense en profondeur, si quelqu'un contourne la gateway), puis « as-tu le bon rôle ? » (403) et « ces données sont-elles à toi ? » (404).</li>
+  <li><b>Appel au nom de l'utilisateur</b> (MS3 → MS1) : on <b>transmet le même jeton</b> (<i>token relay</i>).</li>
+  <li><b>Appel au nom de l'application</b> (MS1 → API admin Keycloak) : jeton « machine » du client confidentiel (<i>client credentials</i>).</li>
+  <li><b>Message RabbitMQ</b> : pas de jeton, échange interne.</li>
+</ul>
+
+<h2>2. Vue d'ensemble</h2>
+<p class="small">Légende : <span class="tag t-ok">Fait</span> <span class="tag t-part">Partiel</span> <span class="tag t-no">À faire</span> · <span class="who w-taha">Taha</span> <span class="who w-mariem">Mariem</span> <span class="who w-team">Équipe</span></p>
+<table>
+  <tr><th>Étape</th><th>Atelier</th><th>Taha (MS1 + front)</th><th>Mariem (MS3)</th></tr>
+  <tr><td>Keycloak installé, realm georisk, clients</td><td>A1</td><td><span class="tag t-ok">Fait</span></td><td><span class="tag t-ok">Fait</span> (en suivant le guide)</td></tr>
+  <tr><td>Rôles CLIENT et ADMIN, utilisateurs de test</td><td>A1</td><td><span class="tag t-part">Partiel</span> CLIENT seulement</td><td><span class="tag t-part">Partiel</span> CLIENT seulement</td></tr>
+  <tr><td>Microservice serveur de ressources (JWT)</td><td>A1</td><td><span class="tag t-ok">Fait</span></td><td><span class="tag t-no">À faire</span></td></tr>
+  <tr><td>Rôles lus depuis le jeton</td><td>A1</td><td><span class="tag t-ok">Fait</span></td><td><span class="tag t-no">À faire</span></td></tr>
+  <tr><td><code>@EnableMethodSecurity</code> + <code>@PreAuthorize</code></td><td>A1</td><td><span class="tag t-part">Partiel</span> règles par URL</td><td><span class="tag t-no">À faire</span></td></tr>
+  <tr><td>Chacun ne voit que ses données</td><td>A1 (en plus)</td><td><span class="tag t-ok">Fait</span> via <code>sub</code></td><td><span class="tag t-no">À faire</span> via MS1</td></tr>
+  <tr><td>Transmission du jeton entre services</td><td>en plus</td><td>Sans objet</td><td><span class="tag t-part">Partiel</span> guide prêt, pas codé</td></tr>
+  <tr><td>Inscription via l'API admin</td><td>en plus</td><td><span class="tag t-ok">Fait</span></td><td>Sans objet</td></tr>
+  <tr><td>Front : connexion, jeton, gardes</td><td>en plus</td><td><span class="tag t-ok">Fait</span></td><td><span class="tag t-ok">Fait</span> « Mes devis » avec vrai jeton</td></tr>
+  <tr><td>Tests Postman (401 / 403 / 200)</td><td>A1</td><td><span class="tag t-no">À faire</span></td><td><span class="tag t-no">À faire</span></td></tr>
+  <tr><td>Gateway sécurisée</td><td>A2</td><td colspan="2"><span class="tag t-no">À faire</span> par toute l'équipe</td></tr>
+</table>
+<p><b>Conclusion :</b> Taha et Mariem ne sont pas au même stade sur Keycloak. MS1 est sécurisé (atelier 1 à environ 80 %), MS3 ne l'est pas encore. En revanche, MS3 est en avance sur les communications : asynchrone (RabbitMQ) et synchrone (Feign vers MS5) faites, alors que MS1 n'a que l'asynchrone.</p>
+
+<h2 class="pb">3. <span class="who w-taha">Taha</span> : ce qui est fait</h2>
+<table>
+  <tr><th style="width:32%">Étape réalisée</th><th>Lien avec la logique</th><th style="width:8%">Atelier</th></tr>
+  <tr><td>Realm <code>georisk</code>, rôle <code>CLIENT</code> par défaut</td><td>Le realm qui délivre les badges des utilisateurs ; tout nouvel inscrit reçoit le rôle CLIENT</td><td>A1</td></tr>
+  <tr><td>Client <code>georisk-web</code> (public, Direct access grants)</td><td>Le front est un client qui demande un jeton au nom de l'utilisateur, sans secret car il tourne dans le navigateur</td><td>A1</td></tr>
+  <tr><td>Client <code>georisk-backend</code> dans <b>master</b> (confidentiel, compte de service, rôle admin, scope kc-admin-api)</td><td>MS1 doit s'identifier lui-même pour créer des comptes : jeton « machine » (client credentials)</td><td>A1 (Service accounts)</td></tr>
+  <tr><td>MS1 serveur de ressources, <code>issuer-uri</code> georisk</td><td>MS1 vérifie les badges sans rien déclarer dans Keycloak</td><td>A1</td></tr>
+  <tr><td>Conversion <code>realm_access.roles</code> → <code>ROLE_*</code></td><td>Lire les rôles inscrits dans le badge (l'atelier ne le fait pas)</td><td>A1 (au-dessus)</td></tr>
+  <tr><td>Propriétaire identifié par <code>sub</code></td><td>« Ces données sont-elles à toi ? » : chacun ne voit que ses logements</td><td>en plus</td></tr>
+  <tr><td>Inscription : MS1 crée l'utilisateur dans Keycloak</td><td>Les mots de passe restent chez Keycloak, MS1 ne les stocke jamais</td><td>en plus</td></tr>
+  <tr><td>Front : connexion, intercepteur, gardes, mode simulé</td><td>Le front obtient le badge et le présente à chaque appel</td><td>en plus</td></tr>
+  <tr><td>Secret en variable d'environnement, guide d'installation</td><td>Le secret d'un client confidentiel ne doit jamais être dans le dépôt</td><td>—</td></tr>
+</table>
+
+<h2>4. <span class="who w-taha">Taha</span> : vérifications à faire</h2>
+<p>Taha a créé deux realms (master et georisk) et a d'abord essayé de mettre le compte de service dans georisk. Ces vérifications garantissent que tout est propre et que les autres membres auront la même configuration. Chacune dit <b>quoi regarder</b>, <b>ce qu'on doit voir</b> et <b>pourquoi</b>.</p>
+
+<h3>A. Les realms</h3>
+<table class="check">
+  <tr><th>#</th><th>Quoi regarder</th><th>Attendu</th><th>Pourquoi / si ce n'est pas le cas</th></tr>
+  <tr><td>V1</td><td>Menu des realms (en haut à gauche)</td><td><b>Exactement deux</b> realms : <code>master</code> et <code>georisk</code></td><td>Un realm en trop (« backend », « Georisk »…) est un reste d'essai : le supprimer, après avoir vérifié que rien ne l'utilise dans les <code>application.properties</code></td></tr>
+  <tr><td>V2</td><td>Nom du realm de l'application</td><td><code>georisk</code>, en minuscules</td><td>Les noms sont sensibles à la casse ; l'<code>issuer-uri</code> de tous les services doit être identique à <code>http://localhost:8080/realms/georisk</code></td></tr>
+  <tr><td>V3</td><td>Ouvrir <code>http://localhost:8080/realms/georisk/.well-known/openid-configuration</code></td><td>Un JSON avec <code>"issuer": "http://localhost:8080/realms/georisk"</code></td><td>C'est exactement ce que lisent les serveurs de ressources au démarrage</td></tr>
+</table>
+
+<h3>B. Realm georisk : rôles et utilisateurs</h3>
+<table class="check">
+  <tr><th>#</th><th>Quoi regarder</th><th>Attendu</th><th>Pourquoi / si ce n'est pas le cas</th></tr>
+  <tr><td>V4</td><td>Realm roles</td><td><code>CLIENT</code> et <code>ADMIN</code> existent</td><td>MS1 utilise déjà <code>hasRole("ADMIN")</code> : sans ce rôle, aucune route admin n'est accessible. Le créer s'il manque</td></tr>
+  <tr><td>V5</td><td>Realm settings → User registration → Default roles</td><td><code>CLIENT</code> présent, <code>ADMIN</code> absent</td><td>Sinon tout nouvel inscrit deviendrait administrateur</td></tr>
+  <tr><td>V6</td><td>Users → un utilisateur inscrit par le front → Role mapping</td><td>CLIENT (hérité de <code>default-roles-georisk</code>)</td><td>Preuve que le rôle par défaut s'applique</td></tr>
+  <tr><td>V7</td><td>Même utilisateur → Details</td><td>First name et Last name remplis</td><td>Piste du bug « Bonjour, ! ». S'ils sont vides, le prénom n'arrive pas jusqu'à Keycloak. S'ils sont remplis, le problème est dans la réponse du profil MS1 lue par le front</td></tr>
+  <tr><td>V8</td><td>Users</td><td>Deux comptes de test : un <code>ADMIN</code>, un <code>CLIENT</code>, mot de passe non temporaire</td><td>Demandé par l'atelier 1, indispensable pour montrer 403 et 200</td></tr>
+  <tr><td>V9</td><td>Authentication → Policies → Password policy</td><td>8 caractères min., 1 majuscule, 1 minuscule, 1 chiffre</td><td>Mêmes règles que le formulaire Angular et MS1</td></tr>
+</table>
+
+<h3>C. Client georisk-web (realm georisk)</h3>
+<table class="check">
+  <tr><th>#</th><th>Quoi regarder</th><th>Attendu</th><th>Pourquoi / si ce n'est pas le cas</th></tr>
+  <tr><td>V10</td><td>Settings → Capability config</td><td>Client authentication <b>Off</b> · Standard flow <b>On</b> · Direct access grants <b>On</b> · Service accounts <b>Off</b></td><td>Client public : il tourne dans le navigateur, un secret y serait visible</td></tr>
+  <tr><td>V11</td><td>Settings → Login settings</td><td>Redirect URIs <code>http://localhost:4200/*</code> · Web origins <code>http://localhost:4200</code></td><td>Sans Web origins, le navigateur bloque la connexion (CORS)</td></tr>
+  <tr><td>V12</td><td>Le client n'existe <b>que</b> dans georisk</td><td>Pas de <code>georisk-web</code> dans master</td><td>Un doublon dans master ne sert à rien et prête à confusion</td></tr>
+</table>
+
+<h3>D. Client georisk-backend (realm master)</h3>
+<table class="check">
+  <tr><th>#</th><th>Quoi regarder</th><th>Attendu</th><th>Pourquoi / si ce n'est pas le cas</th></tr>
+  <tr><td>V13</td><td>Realm <b>master</b> → Clients</td><td><code>georisk-backend</code> présent</td><td>C'est le realm indiqué par <code>keycloak.admin-realm=master</code> dans MS1</td></tr>
+  <tr><td>V14</td><td>Realm <b>georisk</b> → Clients</td><td><b>Pas</b> de <code>georisk-backend</code></td><td>Reste du premier essai (refusé par l'API admin) : le supprimer pour éviter qu'un camarade copie le mauvais</td></tr>
+  <tr><td>V15</td><td>Capability config</td><td>Client authentication <b>On</b> · Service accounts <b>On</b> · Standard flow et Direct access grants <b>Off</b></td><td>Client confidentiel « machine » : personne ne doit pouvoir s'y connecter avec un mot de passe</td></tr>
+  <tr><td>V16</td><td>Service accounts roles</td><td>Rôle de realm <code>admin</code> (de master)</td><td>Sinon 403 à la création d'utilisateur</td></tr>
+  <tr><td>V17</td><td>Client scopes</td><td><code>kc-admin-api</code> en <b>Default</b></td><td>Ajoute l'audience attendue par l'API admin. Sinon 401 « Expected audience not available »</td></tr>
+  <tr><td>V18</td><td>Test PowerShell du guide (jeton master puis <code>GET /admin/realms/georisk/users</code>)</td><td>Aucune erreur</td><td>Prouve que le compte de service marche avant même de lancer MS1</td></tr>
+</table>
+
+<h3>E. Bout en bout et dépôt</h3>
+<table class="check">
+  <tr><th>#</th><th>Quoi regarder</th><th>Attendu</th><th>Pourquoi / si ce n'est pas le cas</th></tr>
+  <tr><td>V19</td><td>Décoder un jeton utilisateur (onglet Network du navigateur, puis décodage en local)</td><td><code>iss</code> = …/realms/georisk · <code>azp</code> = georisk-web · <code>realm_access.roles</code> contient CLIENT</td><td>Ce sont les trois informations que lisent la gateway et les microservices</td></tr>
+  <tr><td>V20</td><td>Appeler <code>GET /api/proprietes</code> de MS1 sans jeton, puis avec</td><td>401, puis 200</td><td>Preuve que MS1 est bien serveur de ressources</td></tr>
+  <tr><td>V21</td><td>Avec un jeton CLIENT : <code>GET /api/proprietaires</code></td><td>403</td><td>Preuve que les rôles sont appliqués (route ADMIN)</td></tr>
+  <tr><td>V22</td><td>Deux comptes différents</td><td>Aucun ne voit les logements de l'autre</td><td>Isolation par <code>sub</code></td></tr>
+  <tr><td>V23</td><td>Historique Git (<code>git log -p</code>) et <code>application.properties</code></td><td>Aucun secret, seulement <code>${KEYCLOAK_ADMIN_CLIENT_SECRET:change-me}</code></td><td>Si un secret a été commité ou partagé : Credentials → Regenerate</td></tr>
+</table>
+
+<h2>5. <span class="who w-taha">Taha</span> : à faire</h2>
+<table>
+  <tr><th style="width:36%">Étape</th><th>Logique</th><th style="width:8%">Atelier</th><th style="width:10%">Durée</th></tr>
+  <tr><td>Vérifications V1 à V23, nettoyage des restes d'essai</td><td>Une configuration de référence propre avant que les autres la copient</td><td>A1</td><td>45 min</td></tr>
+  <tr><td>Créer le rôle ADMIN et deux utilisateurs de test, les ajouter au guide</td><td>Pouvoir montrer qu'un rôle insuffisant donne 403</td><td>A1</td><td>20 min</td></tr>
+  <tr><td><code>@EnableMethodSecurity</code> + <code>@PreAuthorize</code> sur les méthodes de MS1</td><td>Objectif explicite de l'atelier : autoriser les méthodes selon les rôles</td><td>A1</td><td>1 h</td></tr>
+  <tr><td>Exporter le realm georisk (Partial export, rôles et clients) dans <code>Backend/keycloak/</code></td><td>Chacun importe la même configuration au lieu de la recréer à la main. Le client de master se recrée à la main, chacun avec son secret</td><td>—</td><td>30 min</td></tr>
+  <tr><td>Corriger « Bonjour, ! » (voir V7)</td><td>Le prénom doit aller du formulaire à Keycloak et à MS1, puis revenir au front</td><td>—</td><td>30 min à 1 h</td></tr>
+  <tr><td>Tests Postman de MS1</td><td>Démonstration : 401 sans jeton, 403 mauvais rôle, 200 bon rôle</td><td>A1</td><td>45 min</td></tr>
+</table>
+<p class="small">Total estimé pour Taha : environ 4 h.</p>
+
+<h2 class="pb">6. <span class="who w-mariem">Mariem</span> : ce qui est fait</h2>
+<table>
+  <tr><th style="width:36%">Étape réalisée</th><th>Lien avec la logique</th></tr>
+  <tr><td>Keycloak installé et configuré en suivant le guide de Taha (realm georisk, georisk-web, georisk-backend dans master)</td><td>Même configuration que la référence : le guide est validé sur une deuxième machine</td></tr>
+  <tr><td>Inscription et connexion réelles testées depuis le front</td><td>Le front (client public) obtient un vrai badge</td></tr>
+  <tr><td>Page « Mes devis » fonctionnelle avec le vrai jeton, à travers la gateway</td><td>Le badge circule déjà front → gateway → MS3 ; MS3 ne le vérifie pas encore</td></tr>
+  <tr><td>MS3 : RabbitMQ (<code>policy.issued</code> → devis ACCEPTED), sans jeton</td><td>Un message interne ne porte pas de badge : <code>markAccepted</code> ne doit pas exiger d'utilisateur</td></tr>
+  <tr><td>MS3 : Feign vers MS5 avec circuit breaker et repli sur le cache</td><td>MS5 (scores de zone) est public : aucun jeton n'est nécessaire</td></tr>
+  <tr><td>Rédaction du guide d'équipe et du bilan des ateliers</td><td>—</td></tr>
+</table>
+
+<h2>7. <span class="who w-mariem">Mariem</span> : à faire</h2>
+<table>
+  <tr><th style="width:4%">#</th><th style="width:32%">Étape</th><th>Logique</th><th style="width:8%">Atelier</th><th style="width:10%">Durée</th></tr>
+  <tr><td>1</td><td><b>Feign MS3 → MS1 avec transmission du jeton</b> (code déjà rédigé, tests G à K)</td><td>Appel au nom de l'utilisateur : MS3 transmet le badge reçu, MS1 répond seulement si le logement lui appartient. La zone vient de MS1, la source fiable</td><td>en plus</td><td>1 h 30</td></tr>
+  <tr><td>2</td><td>Tests D, E, F avec MS5 lancé (PostgreSQL prêt, environnement Python à créer)</td><td>Vérifier le cas où MS5 répond, après celui où il est en panne</td><td>—</td><td>45 min</td></tr>
+  <tr><td>3</td><td>Rendre MS3 serveur de ressources : dépendance, <code>issuer-uri</code>, <code>SecurityConfig</code> (Swagger et actuator ouverts, le reste authentifié, rôles lus depuis le badge)</td><td>MS3 revérifie le badge, même si la gateway le fait déjà (défense en profondeur)</td><td>A1</td><td>1 h</td></tr>
+  <tr><td>4</td><td><code>@EnableMethodSecurity</code> + <code>@PreAuthorize</code> : zones = ADMIN, devis = CLIENT ou ADMIN</td><td>Seul un administrateur gère les scores de zone</td><td>A1</td><td>45 min</td></tr>
+  <tr><td>5</td><td>Propriété des devis sur lecture et suppression (via MS1)</td><td>« Ce devis est-il à toi ? » : sinon 404, comme MS1</td><td>en plus</td><td>45 min</td></tr>
+  <tr><td>6</td><td>Rôle ADMIN et un utilisateur admin dans son Keycloak (ou import du realm exporté par Taha)</td><td>Pouvoir tester les deux rôles</td><td>A1</td><td>20 min</td></tr>
+  <tr><td>7</td><td>Tests Postman de MS3 + vérification du front</td><td>401 sans jeton, 403 client sur les zones, 200 admin ; « Mes devis » marche toujours</td><td>A1</td><td>1 h</td></tr>
+</table>
+<p class="small">Total estimé pour Mariem : environ 6 h, soit deux séances. L'étape 1 doit précéder l'étape 3 : une fois MS3 sécurisé, ses appels à MS1 ont besoin du jeton.</p>
+
+<h2>8. <span class="who w-team">Équipe</span> : atelier 1 pour MS2 et MS4</h2>
+<p>Fathi (MS2) et Molka (MS4) appliquent le même schéma que MS1 et MS3. Le guide d'équipe contient un modèle de <code>SecurityConfig</code>.</p>
+<table>
+  <tr><th style="width:4%">#</th><th style="width:36%">Étape</th><th>Logique</th><th style="width:10%">Durée</th></tr>
+  <tr><td>1</td><td>Installer Keycloak (ou importer le realm exporté)</td><td>Même accueil, mêmes badges pour tous</td><td>45 min</td></tr>
+  <tr><td>2</td><td>Dépendance resource server + <code>issuer-uri</code> georisk</td><td>Le service devient serveur de ressources : rien à créer dans Keycloak</td><td>15 min</td></tr>
+  <tr><td>3</td><td><code>SecurityConfig</code> + conversion des rôles</td><td>Lire les rôles inscrits dans le badge</td><td>30 min</td></tr>
+  <tr><td>4</td><td><code>@PreAuthorize</code> par méthode</td><td>Objectif de l'atelier 1</td><td>30 min</td></tr>
+  <tr><td>5</td><td>Propriété des données (contrats, sinistres de ses logements)</td><td>Chacun ne voit que ce qui le concerne</td><td>45 min</td></tr>
+  <tr><td>6</td><td>Si le service appelle un service protégé avec Feign : transmettre le jeton</td><td>Appel au nom de l'utilisateur</td><td>30 min</td></tr>
+  <tr><td>7</td><td>Tests Postman</td><td>401 / 403 / 200</td><td>45 min</td></tr>
+</table>
+<p class="small">MS5 (Python, scores de zone publics) : à décider en équipe. S'il reste public, le justifier en soutenance.</p>
+
+<h2>9. <span class="who w-team">Équipe</span> : atelier 2, sécuriser la gateway</h2>
+<div class="box warn"><strong>Notre gateway est en WebMVC, pas en WebFlux</strong>Le code de l'atelier (<code>@EnableWebFluxSecurity</code>, <code>ServerHttpSecurity</code>) ne s'applique pas tel quel, et ajouter <code>spring-boot-starter-webflux</code> créerait un conflit. La logique est la même, avec la version servlet (<code>HttpSecurity</code>), donnée dans le bilan des ateliers.</div>
+<table>
+  <tr><th style="width:4%">#</th><th style="width:36%">Étape</th><th>Logique</th><th style="width:10%">Durée</th></tr>
+  <tr><td>1</td><td>À faire <b>après</b> l'atelier 1 sur chaque microservice</td><td>La gateway ajoute un contrôle à l'entrée, elle ne remplace pas celui des services</td><td>—</td></tr>
+  <tr><td>2</td><td>Créer le client <code>gateway</code> dans georisk (confidentiel, Service accounts)</td><td>Sert au test Postman de l'atelier (jeton « machine »). Pour le front, la gateway n'a besoin que de vérifier les badges</td><td>15 min</td></tr>
+  <tr><td>3</td><td>Dépendances security + resource server, <code>issuer-uri</code> georisk</td><td>La gateway devient serveur de ressources</td><td>15 min</td></tr>
+  <tr><td>4</td><td><code>SecurityConfig</code> WebMVC : publics = inscription, Swagger, health, fallback, Eureka ; tout le reste authentifié</td><td>« Ce badge est-il valide ? » sinon 401, avant même d'atteindre un service</td><td>45 min</td></tr>
+  <tr><td>5</td><td>Vérifier que l'en-tête <code>Authorization</code> est bien transmis aux services</td><td>Chaque service doit recevoir le badge pour appliquer rôles et propriété</td><td>15 min</td></tr>
+  <tr><td>6</td><td>Tests : Postman (client credentials) 401 puis 200 ; front complet (inscription, connexion, logements, devis)</td><td>Rien ne doit casser pour l'utilisateur</td><td>1 h</td></tr>
+</table>
+<p class="small">Total estimé : 2 h 30 à 3 h, en une séance commune.</p>
+
+<h2>10. Ordre et planning</h2>
+<table>
+  <tr><th style="width:18%">Quand</th><th><span class="who w-taha">Taha</span></th><th><span class="who w-mariem">Mariem</span></th><th>Fathi · Molka</th></tr>
+  <tr><td>Séance 1</td><td>Vérifications V1–V23, nettoyage, rôle ADMIN, export du realm</td><td>Feign MS3 → MS1 (étape 1), tests MS5 (étape 2)</td><td>Installation ou import du realm</td></tr>
+  <tr><td>Séance 2</td><td><code>@PreAuthorize</code>, bug « Bonjour, ! », Postman</td><td>Sécuriser MS3 (étapes 3 à 7)</td><td>Atelier 1 sur MS2 et MS4</td></tr>
+  <tr><td>Séance 3</td><td colspan="3">Toute l'équipe : atelier 2 (gateway), collection Postman commune, démonstration de bout en bout</td></tr>
+</table>
+
+<div class="footer">Établi à partir du code du dépôt GeoRisk-4Actuariat-g6 (branche pricing-service, master du 15/12/2026), du guide Keycloak de Taha et des ateliers « Sécurisation d'un microservice » et « Sécurisation d'une API Gateway avec Keycloak ». Les durées sont des estimations, tests compris. Projet AWD · Esprit · 2026-2027.</div>
+</body>
+</html>

@@ -23,6 +23,8 @@ public class PolicyResponse {
     private String policyNumber;
     private Long proprieteId;
     private Long proprietaireId;
+    /** Compte Keycloak du propriétaire : MS4 (S7) l'utilise pour lui montrer les pré-sinistres ouverts par une alerte. */
+    private String keycloakUserId;
     private Long quoteId;
     private String zoneId;
     private BigDecimal insuredValue;
@@ -38,7 +40,7 @@ public class PolicyResponse {
 
     public static PolicyResponse from(Policy p) {
         return new PolicyResponse(
-                p.getId(), p.getPolicyNumber(), p.getProprieteId(), p.getProprietaireId(),
+                p.getId(), p.getPolicyNumber(), p.getProprieteId(), p.getProprietaireId(), p.getKeycloakUserId(),
                 p.getQuoteId(), p.getZoneId(), p.getInsuredValue(), p.getAnnualPremium(),
                 p.getCoverageLimit(), p.getDeductible(), p.getHazard(),
                 p.getStartDate(), p.getEndDate(), p.getStatus(),

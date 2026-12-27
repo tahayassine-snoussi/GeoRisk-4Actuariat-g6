@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GeoRisk Habitat · Guide Keycloak pour l'équipe</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="cover">
+  <p class="eyebrow">GeoRisk Habitat · Groupe 6 · 4e Actuariat</p>
+  <h1>Configurer Keycloak chez soi</h1>
+  <p>Ce que Taha et Mariem ont mis en place et testé, pour que chaque membre de l'équipe obtienne exactement la même configuration et puisse lancer le projet avec la vraie connexion.</p>
+  <div class="meta">
+    <span>Keycloak 26.8.2 (ZIP, mode start-dev)</span>
+    <span>JDK 17 · Spring Boot 4.1.2</span>
+    <span>Angular 22</span>
+    <span>Windows · PowerShell · IntelliJ</span>
+    <span>16 décembre 2026</span>
+  </div>
+</div>
+
+<div class="box info">
+  <strong>État actuel</strong>
+  La connexion et l'inscription du front Angular passent par Keycloak, et le <b>property-service (MS1)</b> est protégé par jeton JWT.
+  Les autres microservices (MS2, MS3, MS4, MS5) et la gateway <b>ne sont pas encore sécurisés</b> : la partie 8 donne le modèle à suivre.
+  Le bilan détaillé par rapport aux ateliers est dans le second document (« Bilan Keycloak »).
+</div>
+
+<h2>1. Vue d'ensemble</h2>
+<p>Keycloak est le fournisseur d'identité : il stocke et hache les mots de passe, délivre les jetons (JWT) et gère les sessions.
+Notre code ne stocke jamais de mot de passe. Chaque propriétaire est un utilisateur Keycloak, relié à une ligne <code>Proprietaire</code> de MS1 par <code>keycloakUserId</code> (le <code>sub</code> du jeton).</p>
+
+<table>
+  <tr><th>Composant</th><th>Port</th><th>Rôle</th></tr>
+  <tr><td>Keycloak</td><td>8080</td><td>Authentification, jetons, API d'administration</td></tr>
+  <tr><td>Eureka (discovery)</td><td>8761</td><td>Découverte des services</td></tr>
+  <tr><td>RabbitMQ</td><td>5672 / 15672</td><td>Événements (MS1 en a besoin pour démarrer)</td></tr>
+  <tr><td>property-service (MS1)</td><td>8081</td><td>Serveur de ressources : valide les JWT, crée les comptes via l'API admin</td></tr>
+  <tr><td>pricing-service (MS3)</td><td>8083 / 8093</td><td>Devis (pas encore sécurisé)</td></tr>
+  <tr><td>Gateway</td><td>8086</td><td>Point d'entrée unique du front (<code>/api/**</code>, <code>/zones/**</code>)</td></tr>
+  <tr><td>Front Angular</td><td>4200</td><td>Le proxy envoie <code>/api</code> et <code>/zones</code> vers la gateway</td></tr>
+</table>
+
+<h3>Les trois éléments à créer dans Keycloak</h3>
+<table>
+  <tr><th>Élément</th><th>Realm</th><th>Usage</th></tr>
+  <tr><td>Realm <code>georisk</code> + rôles <code>CLIENT</code> et <code>ADMIN</code></td><td>georisk</td><td>Contient les utilisateurs (propriétaires) et leurs rôles</td></tr>
+  <tr><td>Client <code>georisk-web</code> (public)</td><td>georisk</td><td>Connexion depuis Angular (Direct access grants)</td></tr>
+  <tr><td>Client <code>georisk-backend</code> (confidentiel, compte de service)</td><td><b>master</b></td><td>Utilisé par MS1 pour créer les utilisateurs via l'API admin</td></tr>
+</table>
+
+<h3>Flux d'inscription puis de connexion</h3>
+<ol>
+  <li>Angular envoie <code>POST /api/proprietaires/register</code> (route publique) à MS1, via la gateway.</li>
+  <li>MS1 demande un jeton d'administration à Keycloak (realm <b>master</b>, client <code>georisk-backend</code>, grant <code>client_credentials</code>).</li>
+  <li>MS1 crée l'utilisateur dans le realm <code>georisk</code>, puis enregistre le <code>Proprietaire</code> avec son <code>keycloakUserId</code>.</li>
+  <li>Angular se connecte : <code>POST /realms/georisk/protocol/openid-connect/token</code> (client <code>georisk-web</code>) et reçoit le jeton d'accès et le jeton de renouvellement.</li>
+  <li>À chaque appel, l'intercepteur Angular ajoute <code>Authorization: Bearer …</code> ; MS1 retrouve le propriétaire grâce au <code>sub</code> du jeton.</li>
+</ol>
+
+<h2>2. Installer et démarrer Keycloak</h2>
+<ol>
+  <li>Sur <b>keycloak.org/downloads</b>, télécharger le <b>ZIP de la ligne « Server »</b>, version <b>26.8.2</b>. Ignorer le reste de la page.</li>
+  <li>Le dézipper dans <code>C:\keycloak-26.8.2</code> : le fichier <code>bin\kc.bat</code> doit exister.</li>
+  <li>Dans une <b>nouvelle fenêtre PowerShell</b> (hors IntelliJ) :</li>
+</ol>
+<pre><code>cd C:\keycloak-26.8.2
+$env:KC_BOOTSTRAP_ADMIN_USERNAME="admin"; $env:KC_BOOTSTRAP_ADMIN_PASSWORD="admin"
+.\bin\kc.bat start-dev</code></pre>
+<ul>
+  <li>Attendre 1 à 2 minutes la ligne <code>Listening on: http://0.0.0.0:8080</code>, puis ouvrir <b>http://localhost:8080</b> (admin / admin, développement uniquement).</li>
+  <li><b>Garder la fenêtre ouverte</b> : la fermer arrête Keycloak.</li>
+  <li>Les fois suivantes : <code>cd C:\keycloak-26.8.2</code> puis <code>.\bin\kc.bat start-dev</code>. Tout est conservé (dossier <code>data</code>).</li>
+  <li>Messages normaux, à ignorer : <code>JAVA_HOME is not set</code>, <code>Deprecated features…</code>, <code>dbus-java-transport</code>.</li>
+  <li>Une dépendance Maven n'installe pas Keycloak : c'est un programme séparé. Le <code>pom.xml</code> ne doit contenir aucun artefact <code>keycloak-*</code>.</li>
+</ul>
+
+<h2>3. Realm georisk</h2>
+<h3>3.1 Créer le realm</h3>
+<p>Menu des realms (en haut à gauche) → <b>Create realm</b> → nom <code>georisk</code>, <b>exactement en minuscules</b> → Create. Vérifier qu'il est sélectionné avant de continuer.</p>
+
+<h3>3.2 Rôles</h3>
+<ul>
+  <li><b>CLIENT</b> : Realm roles → Create role → <code>CLIENT</code>. Puis Realm settings → onglet <b>User registration</b> → Default roles → Assign role → <code>CLIENT</code>. Chaque nouvel inscrit le reçoit automatiquement.</li>
+  <li><b>ADMIN</b> : Realm roles → Create role → <code>ADMIN</code> (<b>ne pas</b> l'ajouter aux rôles par défaut). MS1 l'utilise déjà (<code>hasRole("ADMIN")</code>).</li>
+  <li>Conseillé pour les tests : créer deux utilisateurs dans <b>Users</b>, un avec le rôle ADMIN, un avec CLIENT (onglet Credentials : mot de passe, <i>Temporary</i> désactivé).</li>
+</ul>
+
+<h3>3.3 Client Angular : georisk-web</h3>
+<table>
+  <tr><th>Écran</th><th>Réglages</th></tr>
+  <tr><td>1. General settings</td><td>Client type : OpenID Connect · Client ID : <code>georisk-web</code></td></tr>
+  <tr><td>2. Capability config</td><td>Client authentication : <b>Off</b> · cocher <b>Standard flow</b> et <b>Direct access grants</b></td></tr>
+  <tr><td>3. Login settings</td><td>Valid redirect URIs : <code>http://localhost:4200/*</code> · Valid post logout redirect URIs : <code>http://localhost:4200/*</code> · <b>Web origins : <code>http://localhost:4200</code></b> → Save</td></tr>
+</table>
+<div class="box warn"><strong>Web origins est indispensable</strong>Sans lui, le navigateur bloque la requête de connexion (erreur CORS).</div>
+
+<h3>3.4 Politique de mot de passe</h3>
+<p>Authentication → Policies → Password policy : longueur minimale 8, 1 majuscule, 1 minuscule, 1 chiffre. Ce sont les mêmes règles que le formulaire Angular et MS1.</p>
+
+<h2>4. Compte de service de MS1 (realm master)</h2>
+<div class="box danger"><strong>Piège principal : créer ce client dans le realm master, pas dans georisk</strong>
+Avec Keycloak 26.8.2, un jeton de compte de service émis par le realm georisk est refusé par l'API admin (401, journal : <i>Expected audience not available in the token</i>). Il faut le realm <b>master</b>, le rôle <b>admin</b> et le scope <b>kc-admin-api</b>.</div>
+<ol>
+  <li>Sélectionner le realm <b>master</b>.</li>
+  <li>Clients → Create client : OpenID Connect, Client ID <code>georisk-backend</code> → Next.</li>
+  <li>Écran 2 : Client authentication <b>On</b> · Standard flow et Direct access grants <b>décochés</b> · <b>Service accounts roles</b> coché → Next.</li>
+  <li>Écran 3 : ne rien remplir → Save.</li>
+  <li>Onglet <b>Service accounts roles</b> → Assign role → filtre « Filter by realm roles » → cocher <code>admin</code> → Assign.</li>
+  <li>Onglet <b>Client scopes</b> → Add client scope → cocher <code>kc-admin-api</code> → Add → <b>Default</b>.</li>
+  <li>Onglet <b>Credentials</b> : copier le <b>Client secret</b>. <b>Ne jamais le partager ni le commiter.</b></li>
+</ol>
+<h3>Tester avant de toucher au code</h3>
+<p>Remplacer <code>VOTRE_SECRET</code>, puis dans PowerShell :</p>
+<pre><code>$r = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/realms/master/protocol/openid-connect/token" `
+  -Body @{grant_type="client_credentials"; client_id="georisk-backend"; client_secret="VOTRE_SECRET"}
+$r.access_token.Length     # doit afficher un nombre (environ 2400)
+Invoke-RestMethod -Uri "http://localhost:8080/admin/realms/georisk/users?max=1" `
+  -Headers @{Authorization="Bearer $($r.access_token)"}</code></pre>
+<table>
+  <tr><th>Résultat</th><th>Signification</th></tr>
+  <tr><td>Aucune erreur, aucun affichage</td><td>Réussi (la liste d'utilisateurs est simplement vide)</td></tr>
+  <tr><td><code>unauthorized_client</code></td><td>Secret ou client incorrect (ou VOTRE_SECRET non remplacé)</td></tr>
+  <tr><td>401 au second appel</td><td>Scope <code>kc-admin-api</code> manquant, ou client pas dans master</td></tr>
+  <tr><td>403</td><td>Rôle <code>admin</code> non assigné dans Service accounts roles</td></tr>
+</table>
+
+<h2>5. Lancer MS1 avec le secret</h2>
+<p>Le fichier <code>application.properties</code> de MS1 est déjà prêt dans le dépôt :</p>
+<pre><code>spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8080/realms/georisk
+keycloak.server-url=http://localhost:8080
+keycloak.realm=georisk
+keycloak.admin-realm=master
+keycloak.admin-client-id=georisk-backend
+keycloak.admin-client-secret=${KEYCLOAK_ADMIN_CLIENT_SECRET:change-me}</code></pre>
+<ol>
+  <li>IntelliJ : <b>Run → Edit Configurations…</b> → <code>PropertyServiceApplication</code>.</li>
+  <li><b>Modify options → Environment variables</b> (champ caché par défaut).</li>
+  <li>Saisir <code>KEYCLOAK_ADMIN_CLIENT_SECRET=</code> suivi du secret, sans guillemets ni espaces → Apply → OK.</li>
+  <li>Lancer MS1. RabbitMQ doit tourner (MS1 écoute l'événement <code>policy.issued</code>).</li>
+</ol>
+<div class="box info"><strong>Le secret reste local</strong>Il est stocké dans la configuration IntelliJ de chacun, jamais dans le dépôt. S'il a été partagé par erreur : Clients → georisk-backend → Credentials → Regenerate.</div>
+
+<h2>6. Lancer le front avec la vraie connexion</h2>
+<ul>
+  <li><code>Frontend/src/environments/environment.development.ts</code> : <code>useMockAuth: false</code>, <code>keycloakUrl: 'http://localhost:8080'</code>, <code>realm: 'georisk'</code>, <code>clientId: 'georisk-web'</code> (déjà dans le dépôt).</li>
+  <li>Avec <code>useMockAuth: true</code>, tout reste en mémoire (compte démo <code>demo@georisk.tn</code>), sans Keycloak. <b>Ne jamais commiter cette valeur à true.</b></li>
+</ul>
+<pre><code>cd Frontend
+npm install      # la première fois
+npm start        # http://localhost:4200</code></pre>
+<h3>Ordre de démarrage conseillé</h3>
+<ol>
+  <li>Keycloak (fenêtre PowerShell) et RabbitMQ</li>
+  <li>Eureka (<code>Backend/discovery</code>)</li>
+  <li>Les microservices : MS1 (avec le secret), MS3, etc.</li>
+  <li>La gateway (<code>Backend/gateway</code>)</li>
+  <li>Le front (<code>npm start</code>)</li>
+</ol>
+
+<h2>7. Validation</h2>
+<ul>
+  <li>http://localhost:8080 s'ouvre ; le realm <code>georisk</code>, les rôles <code>CLIENT</code> et <code>ADMIN</code> et le client <code>georisk-web</code> existent.</li>
+  <li><code>georisk-backend</code> existe dans <b>master</b> avec le scope <code>kc-admin-api</code> ; le test PowerShell de la partie 4 réussit.</li>
+  <li>L'inscription sur http://localhost:4200/inscription aboutit sur <code>/espace</code> ; l'utilisateur apparaît dans Users (realm georisk) avec le rôle CLIENT.</li>
+  <li>Un second compte ne voit pas les logements du premier.</li>
+  <li>Page « Mes devis » : les devis du logement de l'utilisateur s'affichent (MS3 via la gateway).</li>
+</ul>
+
+<h2>8. Sécuriser votre microservice (modèle, d'après MS1 et l'atelier 1)</h2>
+<div class="box warn"><strong>Pas encore appliqué à MS2, MS3, MS4</strong>Ce modèle reprend ce qui fonctionne dans MS1, plus <code>@EnableMethodSecurity</code> demandé par l'atelier 1. Chaque membre l'adapte à ses endpoints.</div>
+<h3>pom.xml (Spring Boot 4)</h3>
+<pre><code>&lt;dependency&gt;
+  &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+  &lt;artifactId&gt;spring-boot-starter-security-oauth2-resource-server&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+<h3>application.properties</h3>
+<pre><code>spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8080/realms/georisk</code></pre>
+<h3>SecurityConfig</h3>
+<pre><code>@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity            // autorise @PreAuthorize sur les méthodes (atelier 1)
+public class SecurityConfig {
+
+    @Bean
+    SecurityFilterChain apiChain(HttpSecurity http) throws Exception {
+        http.csrf(csrf -&gt; csrf.disable())
+            .sessionManagement(s -&gt; s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -&gt; auth
+                .requestMatchers("/actuator/health/**", "/v3/api-docs/**",
+                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                .anyRequest().authenticated())
+            .oauth2ResourceServer(o -&gt; o.jwt(j -&gt; j.jwtAuthenticationConverter(converter())));
+        return http.build();
+    }
+
+    /** Rôles Keycloak (realm_access.roles) -&gt; autorités ROLE_CLIENT, ROLE_ADMIN. */
+    private JwtAuthenticationConverter converter() {
+        JwtAuthenticationConverter c = new JwtAuthenticationConverter();
+        c.setJwtGrantedAuthoritiesConverter(jwt -&gt; {
+            Collection&lt;GrantedAuthority&gt; out = new ArrayList&lt;&gt;();
+            if (jwt.getClaim("realm_access") instanceof Map&lt;?, ?&gt; m
+                    &amp;&amp; m.get("roles") instanceof Collection&lt;?&gt; roles) {
+                roles.forEach(r -&gt; out.add(new SimpleGrantedAuthority("ROLE_" + r)));
+            }
+            return out;
+        });
+        return c;
+    }
+}</code></pre>
+<p>Puis, sur les méthodes du contrôleur : <code>@PreAuthorize("hasRole('ADMIN')")</code> ou <code>@PreAuthorize("hasAnyRole('CLIENT','ADMIN')")</code>.</p>
+<p class="small">Appels entre services : si votre service appelle un service protégé avec Feign, il faut transmettre le jeton de l'utilisateur (intercepteur Feign qui recopie l'en-tête <code>Authorization</code>).</p>
+
+<h2>9. Erreurs rencontrées et corrections</h2>
+<table>
+  <tr><th>Symptôme</th><th>Cause</th><th>Correction</th></tr>
+  <tr><td>« Connection refused » sur localhost:8080</td><td>Keycloak n'est pas démarré</td><td>Lancer <code>kc.bat start-dev</code> et garder la fenêtre ouverte</td></tr>
+  <tr><td>404 « Realm does not exist »</td><td>Realm absent ou mal orthographié</td><td>Créer <code>georisk</code> en minuscules</td></tr>
+  <tr><td>401 à la création d'un utilisateur (KeycloakAdminClient) alors que le jeton est obtenu</td><td>Jeton refusé par l'API admin (audience)</td><td>Client <code>georisk-backend</code> dans master + rôle admin + scope <code>kc-admin-api</code></td></tr>
+  <tr><td>L'inscription ne passe pas, page de connexion sans « Mode démo »</td><td>Vraie connexion active, mais Keycloak ou MS1 arrêté</td><td>Démarrer Keycloak et MS1 (avec le secret). Le cadre « Mode démo » n'apparaît qu'avec <code>useMockAuth: true</code></td></tr>
+  <tr><td>Champ « Environment variables » introuvable</td><td>Caché par défaut dans IntelliJ</td><td>Modify options → Environment variables, sur la configuration réellement lancée</td></tr>
+  <tr><td>Console H2 de MS1 en 401</td><td>La sécurité JWT protège toutes les URL</td><td>Chaîne dédiée à <code>/h2-console/**</code>, locale uniquement (déjà dans MS1)</td></tr>
+  <tr><td>Messages d'erreur métier invisibles dans Angular</td><td>Spring masque le texte des erreurs par défaut</td><td>MS1 : handler qui renvoie <code>{message}</code>. MS3 : <code>spring.web.error.include-message=always</code></td></tr>
+  <tr><td><code>kc.bat … Unknown option</code> avec <code>--log-level</code></td><td>PowerShell coupe l'argument à la virgule</td><td><code>$env:KC_LOG_LEVEL="INFO,org.keycloak:debug"</code> puis <code>kc.bat start-dev</code></td></tr>
+  <tr><td>Swagger de la gateway : « Failed to load API definition » (500)</td><td>Le service choisi dans le menu n'est pas lancé</td><td>Choisir un service démarré dans « Select a definition »</td></tr>
+</table>
+
+<h2>10. Règles de sécurité</h2>
+<ul>
+  <li>Ne jamais commiter de secret. admin / admin est réservé au développement local.</li>
+  <li><code>start-dev</code> (HTTP, base embarquée) n'est pas un mode de production.</li>
+  <li>Le grant « password » (Direct access grants) est déconseillé par OAuth 2.1 : évolution prévue vers Authorization Code + PKCE.</li>
+  <li>Console H2 et « Full scope allowed » : à retirer avant tout déploiement.</li>
+</ul>
+
+<div class="footer">Rédigé à partir du guide de configuration de Taha (MS1, Keycloak, Angular) et des tests de Mariem (installation, front « Mes devis », MS3). Projet AWD · Esprit · 2026-2027.</div>
+</body>
+</html>

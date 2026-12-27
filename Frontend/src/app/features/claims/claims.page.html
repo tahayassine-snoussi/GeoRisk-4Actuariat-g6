@@ -219,6 +219,9 @@
               } @else if (c.approvedAmount !== null) {
                 <span class="card__value-label">Montant accordé</span>
                 <strong>{{ c.approvedAmount | number: '1.0-0' }} <small>TND</small></strong>
+              } @else if (c.estimatedDamage === null) {
+                <span class="card__value-label">Dommages estimés</span>
+                <strong>À évaluer</strong>
               } @else {
                 <span class="card__value-label">Dommages estimés</span>
                 <strong>{{ c.estimatedDamage | number: '1.0-0' }} <small>TND</small></strong>
@@ -227,6 +230,10 @@
 
             @if (c.status === 'REJECTED' && c.rejectionReason) {
               <p class="zone zone--danger"><mat-icon>info</mat-icon>{{ c.rejectionReason }}</p>
+            } @else if (c.status === 'PRE_OPENED') {
+              <p class="zone zone--warning">
+                <mat-icon>flood</mat-icon>Alerte inondation dans votre zone : avez-vous des dégâts ?
+              </p>
             } @else if (c.status === 'PENDING_CHECK') {
               <p class="zone zone--warning">
                 <mat-icon>hourglass_top</mat-icon>Vérification du contrat en cours
@@ -240,6 +247,27 @@
             }
 
             <footer class="card__actions">
+              @if (c.status === 'PRE_OPENED') {
+                <button
+                  mat-flat-button
+                  class="gr-btn-accent"
+                  type="button"
+                  [disabled]="answeringId() !== null"
+                  (click)="answerPreClaim(c, true)"
+                >
+                  <mat-icon>check</mat-icon>
+                  J'ai des dégâts
+                </button>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="answeringId() !== null"
+                  (click)="answerPreClaim(c, false)"
+                >
+                  <mat-icon>block</mat-icon>
+                  Aucun dégât
+                </button>
+              }
               <button mat-stroked-button type="button" (click)="open(c)">
                 <mat-icon>visibility</mat-icon>
                 Voir le détail

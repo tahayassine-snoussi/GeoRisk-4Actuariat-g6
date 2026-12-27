@@ -101,7 +101,11 @@
       <ul class="amounts">
         <li>
           <span>Dommages estimés</span>
-          <strong>{{ c.estimatedDamage | number: '1.0-0' }} <small>TND</small></strong>
+          @if (c.estimatedDamage !== null) {
+            <strong>{{ c.estimatedDamage | number: '1.0-0' }} <small>TND</small></strong>
+          } @else {
+            <strong>À évaluer</strong>
+          }
         </li>
         <li [class.empty]="c.approvedAmount === null">
           <span>Montant accordé</span>

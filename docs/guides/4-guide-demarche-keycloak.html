@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GeoRisk Habitat · Guide Keycloak : la démarche pas à pas</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .num { display:inline-block; width:22px; height:22px; border-radius:50%; background:#d9774b; color:#fff; text-align:center; font-weight:700; font-size:10pt; line-height:22px; margin-right:6px; }
+  .who { display:inline-block; border-radius:6px; padding:1px 8px; font-weight:700; font-size:9pt; color:#fff; background:#1e3a5f; }
+  .check td:first-child { width: 5%; text-align:center; font-weight:700; color:#1e3a5f; }
+  .file { font-family: Consolas, 'Courier New', monospace; font-size: 8.8pt; color:#1d7e7c; font-weight:700; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <p class="eyebrow">GeoRisk Habitat · Groupe 6 · 4e Actuariat</p>
+  <h1>Keycloak : la démarche pas à pas</h1>
+  <p>Le chemin suivi pour configurer Keycloak et sécuriser le pricing-service (MS3), écrit pour que chaque membre de l'équipe refasse exactement la même chose sur son microservice et obtienne le même résultat.</p>
+  <div class="meta">
+    <span>État au 20 décembre 2026</span>
+    <span>Keycloak 26.8.2 · realm georisk</span>
+    <span>Spring Boot 4.1.2 · JDK 17</span>
+    <span>Tests dans Swagger</span>
+  </div>
+</div>
+
+<div class="box info"><strong>Où en est l'équipe</strong>
+<span class="tag t-ok">sécurisé</span> MS1 property-service (Taha) · MS2 policy-service (Fathi) · MS3 pricing-service (Mariem)<br>
+<span class="tag t-no">à faire</span> MS4 claims-service (Molka) · la gateway (atelier 2 : proposition dans le guide n° 5)<br>
+<span class="tag t-part">à décider</span> MS5 risk-engine (FastAPI, pas Spring : la démarche Java ne s'applique pas telle quelle)<br>
+Aujourd'hui, la gateway ne vérifie pas les jetons : elle les transmet tels quels aux microservices, qui les vérifient.</div>
+
+<h2>1. La logique avant le code</h2>
+
+<p><b>Keycloak délivre un jeton (JWT) à l'utilisateur qui se connecte.</b> Ce jeton est signé : chaque microservice peut vérifier qu'il est authentique avec la clé publique de Keycloak, sans jamais le contacter pour chaque requête. Il contient l'identifiant de l'utilisateur (<code>sub</code>), ses rôles (<code>realm_access.roles</code> : <code>CLIENT</code>, <code>ADMIN</code>), l'émetteur (<code>iss</code> = le realm) et une date d'expiration.</p>
+
+<table>
+  <tr><th style="width:26%">Chemin</th><th>Jeton ?</th><th style="width:38%">Pourquoi</th></tr>
+  <tr><td>Front → gateway → microservice</td><td><b>Oui</b>, celui de l'utilisateur. Le front l'ajoute dans <code>Authorization: Bearer …</code>, la gateway le transmet.</td><td>Le microservice sait <b>qui</b> appelle et avec quels rôles.</td></tr>
+  <tr><td>Swagger d'un microservice</td><td><b>Oui</b>, obtenu avec le bouton <b>Authorize</b>.</td><td>Même vérification que depuis le front.</td></tr>
+  <tr><td>Microservice → microservice (Feign, <code>/internal/**</code>)</td><td><b>Non</b>.</td><td>Ces routes ne passent jamais par la gateway : elles restent internes.</td></tr>
+  <tr><td>Événements RabbitMQ</td><td><b>Non</b>.</td><td>Ce ne sont pas des requêtes HTTP.</td></tr>
+</table>
+
+<div class="box ok"><strong>Un microservice ne demande jamais de jeton : il vérifie celui qu'on lui présente</strong>
+Côté code, un microservice « serveur de ressources » n'a besoin que d'une information : l'adresse du realm auquel il fait confiance (<code>issuer-uri</code>). Rien à créer dans Keycloak pour lui, aucun secret. Seul MS1 a un client confidentiel (<code>georisk-backend</code>), parce qu'il crée des comptes via l'API d'administration.</div>
+
+<h2>2. Préparer Keycloak (une fois par machine)</h2>
+
+<p>L'installation (ZIP 26.8.2, <code>kc.bat start-dev</code>) est détaillée dans le guide n° 1. Ensuite, deux façons d'obtenir la configuration commune :</p>
+
+<h3>Option A : importer le fichier du dépôt (le plus rapide)</h3>
+<ol>
+  <li>Console <code>http://localhost:8080</code> → menu des realms → <b>Create realm</b>.</li>
+  <li><b>Resource file</b> → <b>Browse</b> → <code>Backend/keycloak/georisk-realm.json</code> → <b>Create</b>.</li>
+  <li>On obtient : le realm <code>georisk</code>, les rôles <code>CLIENT</code> (par défaut pour chaque nouvel inscrit) et <code>ADMIN</code>, le client <code>georisk-web</code>, et deux comptes de démonstration <code>client1</code> et <code>admin1</code>.</li>
+</ol>
+<div class="box warn"><strong>Si le realm georisk existe déjà chez vous</strong>
+Ne le supprimez pas (vos comptes y sont). Sélectionnez-le, puis <b>Realm settings</b> → menu <b>Action</b> (en haut à droite) → <b>Partial import</b> → choisir le fichier → cocher ce qui manque (rôles, utilisateurs) → <b>Skip</b> pour ce qui existe déjà.</div>
+
+<h3>Option B : vérifier à la main</h3>
+<table class="check">
+  <tr><th>#</th><th>Élément</th><th>Réglage attendu</th></tr>
+  <tr><td>1</td><td>Realm <code>georisk</code></td><td>Nom exactement en minuscules.</td></tr>
+  <tr><td>2</td><td>Rôles du realm</td><td><code>CLIENT</code> (dans <b>Default roles</b>) et <code>ADMIN</code> (pas par défaut).</td></tr>
+  <tr><td>3</td><td>Client <code>georisk-web</code></td><td>Client authentication <b>Off</b> · Standard flow et <b>Direct access grants</b> cochés.</td></tr>
+  <tr><td>4</td><td>Redirect URIs de <code>georisk-web</code></td><td><code>http://localhost:4200/*</code> plus le port de chaque Swagger : <code>8081/*</code>, <code>8082/*</code>, <code>8083/*</code>, <code>8084/*</code>, <code>8086/*</code> (et <code>8093/*</code> pour la 2e instance de MS3).</td></tr>
+  <tr><td>5</td><td>Web origins de <code>georisk-web</code></td><td><code>+</code> (reprend les redirect URIs). Sans cela, le bouton Authorize de Swagger échoue (CORS).</td></tr>
+  <tr><td>6</td><td>Client <code>georisk-backend</code></td><td>Uniquement pour MS1, dans le realm <b>master</b> (voir guide n° 1). Les autres microservices n'en ont pas besoin.</td></tr>
+</table>
+
+<h3>Deux comptes de test, indispensables</h3>
+<p>Dans <b>Users</b> du realm <code>georisk</code> : un compte avec le rôle <code>CLIENT</code>, un compte avec <code>CLIENT</code> + <code>ADMIN</code> (onglet <b>Role mapping</b> → <b>Assign role</b>). Onglet <b>Credentials</b> : mot de passe de test, <b>Temporary</b> décoché. Sans compte ADMIN, impossible de tester les règles réservées à l'admin.</p>
+<div class="box danger"><strong>Mots de passe</strong>
+Des mots de passe de test uniquement, jamais un mot de passe utilisé ailleurs. Le secret de <code>georisk-backend</code> ne va jamais dans le dépôt ni dans une conversation : seulement dans la variable d'environnement IntelliJ <code>KEYCLOAK_ADMIN_CLIENT_SECRET</code> de MS1.</div>
+
+<h2 class="pb">3. Sécuriser son microservice en 7 étapes (atelier 1)</h2>
+<p>Remplacer <code>votre.package</code> par le package de votre service. Les exemples viennent de MS3 ; MS1 et MS2 suivent le même modèle.</p>
+
+<div class="box warn"><strong>Faire les étapes 1 à 4 d'un seul tenant</strong>
+Dès que la dépendance de l'étape 1 est ajoutée, Spring Security verrouille <b>toutes</b> les routes, y compris <code>/internal/**</code>. Ne relancez pas le service avant d'avoir écrit le <code>SecurityConfig</code> (étape 4), sinon les appels Feign des autres services échouent.</div>
+
+<h3><span class="num">1</span>La dépendance</h3>
+<p class="file">pom.xml (sans &lt;version&gt;, le parent Spring Boot la fixe)</p>
+<pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+    &lt;artifactId&gt;spring-boot-starter-security-oauth2-resource-server&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+<p>Puis <b>Load Maven Changes</b> dans IntelliJ. Aucune dépendance <code>keycloak-*</code> : Keycloak est un programme séparé.</p>
+
+<h3><span class="num">2</span>Le realm de confiance et les messages d'erreur</h3>
+<p class="file">src/main/resources/application.properties</p>
+<pre><code># Le microservice vérifie les jetons émis par ce realm (même adresse partout, au caractère près)
+spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8080/realms/georisk
+
+# Swagger : bouton Authorize avec le client public georisk-web, jeton gardé après rechargement
+springdoc.swagger-ui.oauth.client-id=georisk-web
+springdoc.swagger-ui.persist-authorization=true
+
+# Afficher le message des erreurs 400/404/409 (sinon Spring Boot le masque)
+server.error.include-message=always
+server.error.include-binding-errors=always</code></pre>
+<p class="small">Les deux dernières lignes ne servent que si votre service n'a pas de <code>GlobalExceptionHandler</code> (cas de MS3).</p>
+
+<h3><span class="num">3</span>Des réponses 401 / 403 lisibles</h3>
+<p>Sans ce fichier, un appel refusé renvoie une réponse vide. Avec lui, un JSON qui dit pourquoi.</p>
+<p class="file">security/SecurityErrorHandlers.java</p>
+<pre><code>@Component
+@RequiredArgsConstructor
+public class SecurityErrorHandlers implements AuthenticationEntryPoint, AccessDeniedHandler {
+
+    private final JsonMapper jsonMapper;   // tools.jackson.databind.json.JsonMapper (Jackson 3)
+
+    @Override   // 401 : pas de jeton, jeton invalide ou expiré
+    public void commence(HttpServletRequest req, HttpServletResponse res,
+                         AuthenticationException e) throws IOException {
+        res.setHeader("WWW-Authenticate", "Bearer");
+        write(res, HttpStatus.UNAUTHORIZED,
+              "Authentification requise : jeton absent, invalide ou expiré", req);
+    }
+
+    @Override   // 403 : jeton valide mais rôle insuffisant
+    public void handle(HttpServletRequest req, HttpServletResponse res,
+                       AccessDeniedException e) throws IOException {
+        write(res, HttpStatus.FORBIDDEN, "Accès refusé : rôle insuffisant pour cette opération", req);
+    }
+
+    private void write(HttpServletResponse res, HttpStatus status, String message,
+                       HttpServletRequest req) throws IOException {
+        Object original = req.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
+        Map&lt;String, Object&gt; body = new LinkedHashMap&lt;&gt;();
+        body.put("timestamp", Instant.now().toString());
+        body.put("status", status.value());
+        body.put("error", status.getReasonPhrase());
+        body.put("message", message);
+        body.put("path", original != null ? original.toString() : req.getRequestURI());
+        res.setStatus(status.value());
+        res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        res.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        jsonMapper.writeValue(res.getOutputStream(), body);
+    }
+}</code></pre>
+
+<h3><span class="num">4</span>Les règles d'accès</h3>
+<p class="file">security/SecurityConfig.java</p>
+<pre><code>@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity      // atelier 1 : active @PreAuthorize sur les méthodes (étape 5)
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+    private static final Set&lt;String&gt; LOCAL = Set.of("127.0.0.1", "0:0:0:0:0:0:0:1", "::1");
+    private final SecurityErrorHandlers errorHandlers;
+
+    @Bean
+    SecurityFilterChain apiChain(HttpSecurity http) throws Exception {
+        http
+            .csrf(csrf -&gt; csrf.disable())                                   // API sans cookie de session
+            .sessionManagement(s -&gt; s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .headers(h -&gt; h.frameOptions(f -&gt; f.sameOrigin()))              // console H2
+            .authorizeHttpRequests(auth -&gt; auth
+                // (a) renvoi interne vers /error : garder le vrai code (404, 409...) au lieu d'un 401
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                // (b) santé et Swagger publics
+                .requestMatchers("/actuator/health/**", "/v3/api-docs/**",
+                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                // (c) appels Feign entre microservices : sans jeton, jamais routés par la gateway
+                .requestMatchers("/internal/**").permitAll()
+                // (d) console H2 : seulement depuis cette machine (développement)
+                .requestMatchers("/h2-console/**").access((a, ctx) -&gt; new AuthorizationDecision(
+                        LOCAL.contains(ctx.getRequest().getRemoteAddr())))
+                // (e) le reste : jeton obligatoire ; les rôles sont vérifiés par @PreAuthorize (étape 5)
+                .anyRequest().authenticated())
+            .oauth2ResourceServer(oauth -&gt; oauth
+                .jwt(jwt -&gt; jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+                .authenticationEntryPoint(errorHandlers)
+                .accessDeniedHandler(errorHandlers))
+            .exceptionHandling(ex -&gt; ex
+                .authenticationEntryPoint(errorHandlers)
+                .accessDeniedHandler(errorHandlers));
+        return http.build();
+    }
+
+    /** realm_access.roles = ["CLIENT", "ADMIN"]  -&gt;  ROLE_CLIENT, ROLE_ADMIN */
+    private JwtAuthenticationConverter jwtAuthenticationConverter() {
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(jwt -&gt; {
+            Collection&lt;GrantedAuthority&gt; authorities = new ArrayList&lt;&gt;();
+            if (jwt.getClaim("realm_access") instanceof Map&lt;?, ?&gt; map
+                    &amp;&amp; map.get("roles") instanceof Collection&lt;?&gt; roles) {
+                roles.forEach(r -&gt; authorities.add(new SimpleGrantedAuthority("ROLE_" + r)));
+            }
+            return authorities;
+        });
+        return converter;
+    }
+}</code></pre>
+
+<table>
+  <tr><th style="width:18%">Ligne</th><th>À retenir</th></tr>
+  <tr><td>(a) ERROR</td><td>Une <code>ResponseStatusException</code> (404, 409…) est renvoyée vers <code>/error</code>. Sans cette ligne, un appel sans jeton sur <code>/internal/**</code> reçoit <b>401 au lieu de 404</b>, et la gestion d'erreurs Feign de l'appelant est faussée. Inutile si votre service a un <code>GlobalExceptionHandler</code>, sans danger sinon.</td></tr>
+  <tr><td>(e) partage des rôles</td><td><code>SecurityConfig</code> répond à « <b>qui est connecté ?</b> » (401), <code>@PreAuthorize</code> à « <b>a-t-il le droit ?</b> » (403). Si vous préférez des règles par URL (<code>requestMatchers(...).hasRole("ADMIN")</code>), Spring applique la <b>première</b> qui correspond : du plus précis au plus général.</td></tr>
+  <tr><td>Convertisseur</td><td>Keycloak range les rôles dans <code>realm_access.roles</code>, alors que Spring attend <code>ROLE_…</code>. Sans lui, <code>hasRole("ADMIN")</code> répond toujours 403.</td></tr>
+</table>
+
+<h3><span class="num">5</span>Les rôles sur les méthodes (objectif de l'atelier 1)</h3>
+<p class="file">web/controller/... (exemples de MS3)</p>
+<pre><code>// Sur la classe : toutes les méthodes du contrôleur
+@RestController
+@RequestMapping("/api/quotes")
+@PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+public class QuoteRestController { ... }
+
+// Méthode par méthode : lecture pour tous, écriture pour l'admin
+@GetMapping
+@PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+public List&lt;ZoneRiskCache&gt; getAll() { ... }
+
+@PostMapping
+@PreAuthorize("hasRole('ADMIN')")
+public ZoneRiskCache create(@Valid @RequestBody ZoneRiskCache cache) { ... }</code></pre>
+<ul>
+  <li><code>hasRole('ADMIN')</code> cherche l'autorité <code>ROLE_ADMIN</code>, fabriquée par le convertisseur de l'étape 4.</li>
+  <li>Jamais de <code>@PreAuthorize</code> sur les contrôleurs <code>/internal/**</code> : les appels Feign n'ont pas de jeton.</li>
+  <li><b>Si votre service a un <code>GlobalExceptionHandler</code></b> avec un <code>@ExceptionHandler(Exception.class)</code> : un <code>@PreAuthorize</code> refusé y tombe et devient <b>500</b>. Ajoutez un <code>@ExceptionHandler(AccessDeniedException.class)</code> qui renvoie 403 (c'est ce qu'a fait MS2). Sans <code>GlobalExceptionHandler</code> (MS3), le 403 arrive directement dans <code>SecurityErrorHandlers</code>.</li>
+</ul>
+
+<h3><span class="num">6</span>Chacun ne voit que ses données</h3>
+<p>Le rôle ne suffit pas : deux clients ont le même rôle <code>CLIENT</code>. On compare donc le <code>sub</code> du jeton avec le propriétaire enregistré sur chaque ligne (chez MS3 : <code>keycloakUserId</code>, que MS1 envoie dans S2).</p>
+<p class="file">security/CurrentUser.java</p>
+<pre><code>public record CurrentUser(String id, boolean admin) {
+    public static CurrentUser from(Authentication authentication) {
+        boolean admin = authentication.getAuthorities().stream()
+                .anyMatch(a -&gt; "ROLE_ADMIN".equals(a.getAuthority()));
+        return new CurrentUser(authentication.getName(), admin);   // getName() = claim "sub"
+    }
+}</code></pre>
+<p class="file">Contrôleur : Spring remplit Authentication à partir du jeton (Swagger ne l'affiche pas)</p>
+<pre><code>@GetMapping("/{id}")
+public Quote getById(@PathVariable Long id, Authentication authentication) {
+    return service.getById(id, CurrentUser.from(authentication));
+}</code></pre>
+<p class="file">Service : 404 si la ligne n'est pas à lui (on ne révèle pas qu'elle existe)</p>
+<pre><code>public Quote getById(Long id, CurrentUser user) {
+    Quote quote = getById(id);                                   // 404 si absent
+    if (!user.admin() &amp;&amp; !user.id().equals(quote.getKeycloakUserId())) {
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Devis " + id + " introuvable");
+    }
+    return quote;
+}
+public List&lt;Quote&gt; getAll(CurrentUser user) {
+    return user.admin() ? repository.findAll() : repository.findByKeycloakUserId(user.id());
+}</code></pre>
+<p>Les routes <code>/internal/**</code> gardent les méthodes sans filtre : ce sont les autres services qui appellent, pas un utilisateur. À la création, le propriétaire vient <b>du jeton</b>, jamais du corps de la requête.</p>
+
+<h3><span class="num">7</span>Le bouton Authorize dans Swagger</h3>
+<p class="file">config/OpenApiConfig.java</p>
+<pre><code>@Configuration
+@OpenAPIDefinition(
+        info = @Info(title = "pricing-service (MS3)", version = "1.0"),
+        security = @SecurityRequirement(name = "keycloak"))
+@SecurityScheme(
+        name = "keycloak",
+        type = SecuritySchemeType.OAUTH2,
+        flows = @OAuthFlows(password = @OAuthFlow(
+                tokenUrl = "http://localhost:8080/realms/georisk/protocol/openid-connect/token")))
+public class OpenApiConfig { }</code></pre>
+<p>Dans Swagger : <b>Authorize</b> → identifiant et mot de passe d'un compte de test → <b>client_id</b> <code>georisk-web</code> (déjà rempli) → <b>Authorize</b>. Le jeton expire au bout de quelques minutes : refaire <b>Authorize</b> si tout repasse en 401.</p>
+
+<h3>Compiler</h3>
+<pre><code>$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"     # si mvnw dit "JAVA_HOME is not defined correctly"
+.\mvnw -q compile -DskipTests                       # aucun message = c'est bon</code></pre>
+
+<h2 class="pb">4. Les tests à faire dans Swagger</h2>
+<p>Avec votre service relancé, Keycloak, Eureka et RabbitMQ démarrés. Adaptez les chemins à vos routes.</p>
+<table class="check">
+  <tr><th>#</th><th>Action</th><th style="width:34%">Résultat attendu</th></tr>
+  <tr><td>1</td><td>Une route <code>/api/…</code> sans Authorize</td><td><b>401</b> + « Authentification requise… »</td></tr>
+  <tr><td>2</td><td>Authorize avec le compte CLIENT, même route</td><td><b>200</b></td></tr>
+  <tr><td>3</td><td>Une route <code>/internal/…</code> sans jeton</td><td><b>200</b> (les appels Feign marchent toujours)</td></tr>
+  <tr><td>4</td><td>Une route <code>/internal/…</code> avec un id inexistant</td><td><b>404</b>, surtout pas 401</td></tr>
+  <tr><td>5</td><td>Compte CLIENT sur une route réservée à ADMIN</td><td><b>403</b> + « Accès refusé… »</td></tr>
+  <tr><td>6</td><td>Compte ADMIN sur la même route</td><td><b>200 / 201</b></td></tr>
+  <tr><td>7</td><td>Compte CLIENT : la liste</td><td>Seulement ses propres lignes</td></tr>
+  <tr><td>8</td><td>Compte CLIENT : l'id d'une ligne d'un autre compte (GET, PUT, DELETE)</td><td><b>404</b></td></tr>
+  <tr><td>9</td><td>Compte ADMIN : la liste</td><td>Toutes les lignes</td></tr>
+  <tr><td>10</td><td>Le front, à travers la gateway</td><td>Les pages qui utilisent votre service marchent comme avant</td></tr>
+</table>
+<p class="small">MS3 : les 32 cas détaillés (avec les JSON et les primes attendues) sont dans <code>docs/tests_pricing_service.txt</code>. MS2 : <code>docs/tests_policy_service.txt</code>.</p>
+
+<h2>5. Les pièges rencontrés, et la solution</h2>
+<table>
+  <tr><th style="width:34%">Symptôme</th><th>Cause et solution</th></tr>
+  <tr><td>Tout répond 401, même avec Authorize</td><td><code>issuer-uri</code> différent du champ <code>iss</code> du jeton (port, <code>localhost</code> contre <code>127.0.0.1</code>, nom du realm). Copier exactement <code>http://localhost:8080/realms/georisk</code>.</td></tr>
+  <tr><td>Authorize échoue dans Swagger (erreur réseau, CORS)</td><td>Le port du Swagger manque dans les <b>Redirect URIs</b> / <b>Web origins</b> de <code>georisk-web</code>.</td></tr>
+  <tr><td>Un <code>@PreAuthorize</code> refusé renvoie 500 au lieu de 403</td><td>Le <code>GlobalExceptionHandler</code> du service attrape l'exception : ajouter un <code>@ExceptionHandler(AccessDeniedException.class)</code> qui renvoie 403 (étape 5).</td></tr>
+  <tr><td><code>hasRole("ADMIN")</code> répond 403 alors que le compte est admin</td><td>Convertisseur de rôles absent (étape 4), ou rôle <code>ADMIN</code> non assigné dans <b>Role mapping</b>. Refaire Authorize après l'assignation : le jeton précédent n'a pas le nouveau rôle.</td></tr>
+  <tr><td>Un 404 ou 409 devient 401 sur <code>/internal/**</code></td><td>Ligne <code>DispatcherType.ERROR</code> manquante (étape 4, a).</td></tr>
+  <tr><td>Après l'ajout de la dépendance, plus rien ne marche (MS1 ne crée plus de devis…)</td><td>Normal tant que le <code>SecurityConfig</code> n'existe pas : faire les étapes 1 à 4 d'un seul tenant.</td></tr>
+  <tr><td>« Invalid user credentials » avec <code>client1</code> / <code>admin1</code></td><td>Le fichier <code>georisk-realm.json</code> n'a pas été importé chez vous : partie 2, option A.</td></tr>
+  <tr><td><code>mvnw</code> : « JAVA_HOME is not defined correctly »</td><td><code>$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"</code> dans le terminal (IntelliJ, lui, a son propre réglage).</td></tr>
+  <tr><td>400 « JSON parse error » dans Swagger</td><td>Pas un champ manquant : une virgule restée après le dernier champ, ou une valeur laissée à <code>"string"</code>.</td></tr>
+  <tr><td>Erreurs 400/404 sans message</td><td>Spring Boot masque le message par défaut : <code>server.error.include-message=always</code> (étape 2).</td></tr>
+</table>
+
+<h2>6. Ce qu'il reste à chacun</h2>
+<table>
+  <tr><th style="width:20%">Qui</th><th>À faire</th></tr>
+  <tr><td><span class="who">Molka · MS4</span></td><td>Sécuriser claims-service avec les étapes 1 à 7. Garder ouvertes les routes <code>/internal/**</code> appelées par les autres services. Les appels Feign de MS4 vers MS2 (<code>/internal/**</code>) n'ont pas besoin de jeton.</td></tr>
+  <tr><td><span class="who">Fathi · MS2</span></td><td>Sécurité faite. Reste S5 : lire le devis avec <code>GET /internal/quotes/{id}</code> et appeler <code>POST /internal/quotes/{id}/reprice</code> quand la franchise change, au lieu de copier la prime envoyée par le front.</td></tr>
+  <tr><td><span class="who">Taha · MS1</span></td><td>Sécurité faite. Ajouter les gestionnaires 401/403 (étape 3) pour des erreurs homogènes avec MS2 et MS3 (facultatif).</td></tr>
+  <tr><td><span class="who">Front</span></td><td>Les pages admin lisent déjà le rôle <code>ADMIN</code> dans le jeton (<code>tokenHasAdmin()</code>). Petit nettoyage possible : <code>rolesOf()</code> (<code>keycloak-auth.api.ts</code>) ne garde que <code>CLIENT</code> dans l'utilisateur connecté, pour que tout le front lise les rôles au même endroit.</td></tr>
+  <tr><td><span class="who">Équipe · gateway</span></td><td>Atelier 2 : sécuriser la gateway. Proposition détaillée dans le guide n° 5.</td></tr>
+  <tr><td><span class="who">Équipe · MS5</span></td><td>FastAPI : décider s'il reste ouvert (lecture des zones et scores) ou s'il valide aussi les jetons (bibliothèque Python JWT avec la clé publique du realm).</td></tr>
+</table>
+
+<div class="footer">GeoRisk Habitat · Groupe 6 · Guide n° 4 « la démarche pas à pas ». Compléments : n° 1 installation de Keycloak et compte de service de MS1 · n° 2 bilan par rapport aux ateliers · n° 3 suivi et vérifications · n° 5 proposition pour sécuriser la gateway (atelier 2).</div>
+
+</body>
+</html>

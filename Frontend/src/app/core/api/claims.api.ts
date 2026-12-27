@@ -14,6 +14,8 @@ import { Claim, ClaimDraft, Expertise, ExpertiseDraft } from '../models';
  *   GET    /api/claims/mine              -> claims of the logged-in user (read in the token)
  *   GET    /api/claims/{id}              -> one claim (with its expertise)
  *   POST   /api/claims                   -> declaration (checked with policy-service, S6)
+ *   PATCH  /api/claims/{id}/confirm      -> pre-claim opened by an alert: PRE_OPENED -> DECLARED
+ *   PATCH  /api/claims/{id}/dismiss      -> no damage: PRE_OPENED -> DISMISSED (409 if not PRE_OPENED)
  *
  * Expert / admin ("Gestion des sinistres"):
  *   GET    /api/claims                   -> every claim (ADMIN) / own claims (CLIENT)
@@ -29,6 +31,8 @@ export abstract class ClaimsApi {
   abstract listByOwner(proprietaireId: number): Observable<Claim[]>;
   abstract get(id: number): Observable<Claim>;
   abstract declare(draft: ClaimDraft): Observable<Claim>;
+  abstract confirmPreClaim(id: number): Observable<Claim>;
+  abstract dismissPreClaim(id: number): Observable<Claim>;
 
   // --- expert / admin ---
   abstract listAll(): Observable<Claim[]>;
@@ -58,6 +62,14 @@ export class HttpClaimsApi extends ClaimsApi {
 
   declare(draft: ClaimDraft): Observable<Claim> {
     return this.http.post<Claim>(this.base, draft);
+  }
+
+  confirmPreClaim(id: number): Observable<Claim> {
+    return this.http.patch<Claim>(`${this.base}/${id}/confirm`, null);
+  }
+
+  dismissPreClaim(id: number): Observable<Claim> {
+    return this.http.patch<Claim>(`${this.base}/${id}/dismiss`, null);
   }
 
   listAll(): Observable<Claim[]> {
@@ -159,6 +171,25 @@ export class MockClaimsApi extends ClaimsApi {
     };
     this.store = [created, ...this.store];
     return this.respond.ok(created);
+  }
+
+  confirmPreClaim(id: number): Observable<Claim> {
+    return this.closePreClaim(id, 'DECLARED');
+  }
+
+  dismissPreClaim(id: number): Observable<Claim> {
+    return this.closePreClaim(id, 'DISMISSED');
+  }
+
+  private closePreClaim(id: number, status: 'DECLARED' | 'DISMISSED'): Observable<Claim> {
+    const claim = this.store.find((c) => c.id === id);
+    if (!claim) return this.respond.fail(`Claim ${id} introuvable`, 404);
+    if (claim.status !== 'PRE_OPENED') {
+      return this.respond.fail(`Le sinistre ${id} n'est plus un pré-sinistre`, 409);
+    }
+    const updated: Claim = { ...claim, status };
+    this.store = this.store.map((c) => (c.id === id ? updated : c));
+    return this.respond.ok(updated);
   }
 
   listAll(): Observable<Claim[]> {

@@ -108,7 +108,7 @@
                 <span class="sub sub--danger">{{ c.rejectionReason }}</span>
               }
             </td>
-            <td class="num">{{ c.estimatedDamage | number: '1.0-2' }} TND</td>
+            <td class="num">{{ c.estimatedDamage === null ? 'À évaluer' : (c.estimatedDamage | number: '1.0-2') + ' TND' }}</td>
             <td class="num">
               @if (c.paidAmount !== null) {
                 <span class="paid">{{ c.paidAmount | number: '1.0-2' }} TND</span>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GeoRisk Habitat · Proposition : sécuriser la gateway (atelier 2)</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .num { display:inline-block; width:22px; height:22px; border-radius:50%; background:#d9774b; color:#fff; text-align:center; font-weight:700; font-size:10pt; line-height:22px; margin-right:6px; }
+  .who { display:inline-block; border-radius:6px; padding:1px 8px; font-weight:700; font-size:9pt; color:#fff; background:#1e3a5f; }
+  .check td:first-child { width: 5%; text-align:center; font-weight:700; color:#1e3a5f; }
+  .file { font-family: Consolas, 'Courier New', monospace; font-size: 8.8pt; color:#1d7e7c; font-weight:700; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <p class="eyebrow">GeoRisk Habitat · Groupe 6 · 4e Actuariat</p>
+  <h1>Sécuriser la gateway : proposition</h1>
+  <p>Ce que demande l'atelier 2, comment l'adapter à notre gateway (Spring Cloud Gateway <b>WebMVC</b>), et un plan en 6 étapes à valider ensemble avant d'y toucher. Proposition de Mariem, à discuter avec Taha, responsable de la gateway.</p>
+  <div class="meta">
+    <span>20 décembre 2026</span>
+    <span>Gateway 8086 · Spring Boot 4.2.0</span>
+    <span>Keycloak 26.8.2 · realm georisk</span>
+    <span>Estimation : 1 h 30 à 2 h</span>
+  </div>
+</div>
+
+<h2>1. Pourquoi, et ce que ça change</h2>
+
+<p>Aujourd'hui, la gateway laisse tout passer et transmet le jeton tel quel. Ce sont MS1, MS2 et MS3 qui refusent une requête sans jeton. Avec cette proposition, la gateway devient une <b>première barrière</b> : une requête sans jeton valide est arrêtée à l'entrée et n'atteint aucun microservice.</p>
+
+<table>
+  <tr><th style="width:24%">Qui vérifie</th><th>Quoi</th><th style="width:30%">Réponse en cas de refus</th></tr>
+  <tr><td><b>Gateway</b> (nouveau)</td><td>Le jeton existe, est signé par Keycloak, n'est pas expiré, vient du realm <code>georisk</code>.</td><td><b>401</b>, avant tout microservice</td></tr>
+  <tr><td><b>Microservice</b> (inchangé)</td><td>Le même jeton, puis les rôles (<code>@PreAuthorize</code>) et la propriété des données (le <code>sub</code>).</td><td><b>401</b>, <b>403</b> ou <b>404</b></td></tr>
+</table>
+
+<div class="box ok"><strong>Défense en profondeur : la gateway ne remplace pas la sécurité des microservices</strong>
+On garde la sécurité de chaque microservice. La gateway ne décide pas des rôles ni de « ses données » : elle ne fait qu'authentifier. Si quelqu'un appelle un microservice directement (son port), le microservice se protège toujours seul.</div>
+
+<p>Bénéfices pour le projet :</p>
+<ul>
+  <li>les requêtes anonymes ne chargent plus les microservices, ni leurs disjoncteurs ;</li>
+  <li>la liste des routes publiques (inscription, Swagger, santé) est écrite à un seul endroit ;</li>
+  <li><b>MS5 (FastAPI)</b>, appelé par le front via <code>GET /api/zones</code>, est protégé par la gateway sans écrire de code Python ;</li>
+  <li>l'atelier 2 est fait, et démontrable en soutenance.</li>
+</ul>
+
+<h2>2. L'atelier 2 et notre adaptation</h2>
+
+<table>
+  <tr><th style="width:34%">Demandé par l'atelier</th><th>Chez nous</th></tr>
+  <tr><td>Client Keycloak <code>gateway</code> (Client credentials)</td><td>À créer dans le realm <code>georisk</code>. Sert à la démonstration d'un <b>jeton machine</b> (étape 1). Le front, lui, continue avec <code>georisk-web</code>.</td></tr>
+  <tr><td>Dépendances security + oauth2-resource-server</td><td>Une seule : <code>spring-boot-starter-security-oauth2-resource-server</code>.</td></tr>
+  <tr><td><code>@EnableWebFluxSecurity</code>, <code>ServerHttpSecurity</code>, <code>SecurityWebFilterChain</code></td><td><b>À ne pas copier.</b> L'atelier utilise la gateway réactive (WebFlux) ; la nôtre est en <b>WebMVC</b> (<code>spring-cloud-starter-gateway-server-webmvc</code>). On écrit l'équivalent servlet : <code>@EnableWebSecurity</code>, <code>HttpSecurity</code>, <code>SecurityFilterChain</code>.</td></tr>
+  <tr><td><code>issuer-uri</code></td><td><code>http://localhost:8080/realms/georisk</code>, la même que dans les microservices.</td></tr>
+  <tr><td>Tests Postman : 401 sans jeton, puis jeton et accès</td><td>Mêmes tests, avec PowerShell et le Swagger de chaque service (étape 6).</td></tr>
+</table>
+
+<div class="box danger"><strong>Ne pas ajouter spring-boot-starter-webflux</strong>
+Avec la gateway WebMVC, la dépendance WebFlux ou les classes <code>ServerHttpSecurity</code> créent un conflit au démarrage, ou une sécurité qui ne s'applique pas. C'est le piège principal de l'atelier 2 pour notre projet.</div>
+
+<h2 class="pb">3. Le plan en 6 étapes</h2>
+<p>Travail à faire sur une branche dédiée (par exemple <code>gateway-security</code>), puis à merger après les tests de toute l'équipe.</p>
+
+<h3><span class="num">1</span>Keycloak : le client <code>gateway</code> (pour la démonstration)</h3>
+<ol>
+  <li>Realm <code>georisk</code> → <b>Clients</b> → <b>Create client</b> → OpenID Connect, Client ID <code>gateway</code> → Next.</li>
+  <li><b>Client authentication</b> On · décocher Standard flow et Direct access grants · cocher <b>Service accounts roles</b> → Next → Save.</li>
+  <li>Onglet <b>Credentials</b> : le secret reste chez chacun. Jamais dans le dépôt ni dans un message.</li>
+</ol>
+<p class="small">Ce client n'est utilisé par aucun code : il sert à montrer qu'une application (et pas seulement un utilisateur) peut obtenir un jeton accepté par la gateway. Son compte de service reçoit les rôles par défaut du realm (dont <code>CLIENT</code>), mais il n'est propriétaire d'aucune donnée : il verra des listes vides.</p>
+
+<h3><span class="num">2</span>La dépendance</h3>
+<p class="file">Backend/gateway/pom.xml</p>
+<pre><code>&lt;!-- Atelier 2 : la gateway vérifie les JWT émis par Keycloak (version servlet, pas WebFlux) --&gt;
+&lt;dependency&gt;
+    &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+    &lt;artifactId&gt;spring-boot-starter-security-oauth2-resource-server&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+
+<h3><span class="num">3</span>Le realm de confiance</h3>
+<p class="file">Backend/gateway/src/main/resources/application.properties</p>
+<pre><code># --- Sécurité : la gateway vérifie les jetons du realm georisk avant de router ---
+spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8080/realms/georisk</code></pre>
+
+<h3><span class="num">4</span>La configuration de sécurité (version WebMVC)</h3>
+<p class="file">Backend/gateway/src/main/java/georisk/gateway/security/SecurityConfig.java</p>
+<pre><code>package georisk.gateway.security;
+
+import jakarta.servlet.DispatcherType;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+
+/**
+ * Atelier 2 : la gateway authentifie chaque requête (JWT Keycloak, realm georisk) avant de la router.
+ * Les rôles et la propriété des données restent vérifiés par chaque microservice.
+ */
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+    @Bean
+    SecurityFilterChain gatewayChain(HttpSecurity http) throws Exception {
+        http
+            .csrf(csrf -&gt; csrf.disable())                                   // API sans cookie de session
+            .sessionManagement(s -&gt; s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -&gt; auth
+                // (a) forward:/fallback/... (disjoncteur) et /error : la requête d'origine est déjà contrôlée
+                .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
+                // (b) santé de la gateway
+                .requestMatchers("/actuator/health/**").permitAll()
+                // (c) Swagger de la gateway et documents des services (agrégation)
+                .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",
+                                 "/*/v3/api-docs", "/risk/openapi.json").permitAll()
+                // (d) inscription : la seule route métier publique
+                .requestMatchers(HttpMethod.POST, "/api/proprietaires/register").permitAll()
+                // (e) les routes internes ne sont jamais exposées par la gateway
+                .requestMatchers("/internal/**").denyAll()
+                // (f) tout le reste : jeton valide obligatoire
+                .anyRequest().authenticated())
+            .oauth2ResourceServer(oauth -&gt; oauth.jwt(Customizer.withDefaults()));
+        return http.build();
+    }
+}</code></pre>
+
+<table>
+  <tr><th style="width:16%">Ligne</th><th>Pourquoi</th></tr>
+  <tr><td>(a)</td><td>Quand un disjoncteur s'ouvre, la gateway fait un <code>forward:/fallback/…</code>. Sans cette ligne, le repli pourrait être refusé et le front recevrait un 401 au lieu du message « service indisponible ».</td></tr>
+  <tr><td>(c)</td><td>Les chemins des documents viennent des routes 5 à 9 du fichier de la gateway (<code>/property/v3/api-docs</code>, <code>/pricing/v3/api-docs</code>…, <code>/risk/openapi.json</code>). À mettre à jour si une route change.</td></tr>
+  <tr><td>(d)</td><td>Même règle que dans MS1 : on ne peut pas avoir de jeton avant d'avoir un compte. La connexion, elle, va directement à Keycloak (8080), pas à la gateway.</td></tr>
+  <tr><td>(e)</td><td>Aucune route de la gateway ne mène à <code>/internal/**</code> aujourd'hui ; cette ligne l'écrit noir sur blanc et refuse toujours (401 sans jeton, 403 avec).</td></tr>
+  <tr><td><code>jwt(withDefaults())</code></td><td>Suffit ici : la gateway ne lit pas les rôles. Pas besoin du convertisseur <code>realm_access</code> des microservices.</td></tr>
+  <tr><td>Relais du jeton</td><td>Rien à écrire : la gateway WebMVC recopie déjà l'en-tête <code>Authorization</code> vers le microservice (c'est ce qui fait marcher MS1, MS2 et MS3 aujourd'hui).</td></tr>
+</table>
+
+<h3><span class="num">5</span>Compiler et démarrer</h3>
+<pre><code>cd C:\Users\Hp\GeoRisk-4Actuariat-g6\Backend\gateway
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
+.\mvnw -q compile -DskipTests</code></pre>
+<p>Ordre de démarrage habituel : Keycloak, RabbitMQ, Eureka, les microservices, puis la gateway, puis le front.</p>
+<div class="box warn"><strong>Si Keycloak est arrêté</strong>
+La gateway démarre quand même, mais elle ne peut pas récupérer la clé publique du realm : toutes les routes protégées répondent 401. C'est le même comportement que les microservices.</div>
+
+<h3 class="pb"><span class="num">6</span>Les tests</h3>
+<p class="file">PowerShell : jeton d'un utilisateur de test (le mot de passe est demandé dans une fenêtre, jamais écrit)</p>
+<pre><code>$cred = Get-Credential        # identifiant et mot de passe d'un compte de test du realm georisk
+$t = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/realms/georisk/protocol/openid-connect/token" `
+     -Body @{ grant_type="password"; client_id="georisk-web";
+              username=$cred.UserName; password=$cred.GetNetworkCredential().Password }
+$h = @{ Authorization = "Bearer $($t.access_token)" }</code></pre>
+<p class="file">PowerShell : jeton machine du client gateway (le secret vient d'une variable d'environnement)</p>
+<pre><code>$m = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/realms/georisk/protocol/openid-connect/token" `
+     -Body @{ grant_type="client_credentials"; client_id="gateway"; client_secret=$env:GATEWAY_CLIENT_SECRET }
+$hm = @{ Authorization = "Bearer $($m.access_token)" }</code></pre>
+
+<table class="check">
+  <tr><th>#</th><th>Test</th><th style="width:36%">Attendu</th></tr>
+  <tr><td>1</td><td><code>Invoke-WebRequest http://localhost:8086/api/quotes</code> (sans jeton)</td><td><b>401</b> renvoyé <b>par la gateway</b> : en-tête <code>WWW-Authenticate: Bearer</code>, corps vide (le JSON de MS3 n'apparaît plus)</td></tr>
+  <tr><td>2</td><td>Même appel avec <code>-Headers $h</code></td><td><b>200</b>, les devis de l'utilisateur</td></tr>
+  <tr><td>3</td><td>Avec <code>-Headers $hm</code> (jeton machine) sur <code>/api/zones</code></td><td><b>200</b> : la démonstration de l'atelier 2</td></tr>
+  <tr><td>4</td><td><code>POST /api/proprietaires/register</code> sans jeton (inscription depuis le front)</td><td>Passe comme avant</td></tr>
+  <tr><td>5</td><td><code>http://localhost:8086/internal/quotes/1</code></td><td>Refusé par la gateway : <b>401</b> sans jeton, <b>403</b> avec un jeton</td></tr>
+  <tr><td>6</td><td>Un jeton expiré, ou un jeton trafiqué (un caractère changé)</td><td><b>401</b></td></tr>
+  <tr><td>7</td><td>Avec jeton, MS3 arrêté : <code>GET /api/quotes</code></td><td>Le repli du disjoncteur (<code>degraded: true</code>), pas un 401</td></tr>
+  <tr><td>8</td><td><code>http://localhost:8086/actuator/health</code> et <code>http://localhost:8086/swagger-ui.html</code> sans jeton</td><td><b>200</b></td></tr>
+  <tr><td>9</td><td>Le front : inscription, connexion, ajout d'un logement, « Mes devis », « Souscrire », sinistres, pages admin</td><td>Tout marche comme avant (le front envoie déjà le jeton)</td></tr>
+  <tr><td>10</td><td>Un rôle insuffisant via la gateway (compte CLIENT sur <code>POST /api/zone-scores</code>)</td><td><b>403</b> renvoyé par MS3 : la gateway laisse passer, le microservice décide</td></tr>
+</table>
+
+<h2>4. Points à décider ensemble</h2>
+<table>
+  <tr><th style="width:30%">Question</th><th>Proposition</th></tr>
+  <tr><td>Qui l'écrit ?</td><td><span class="who">Taha</span> (responsable de la gateway), avec l'aide de <span class="who">Mariem</span> pour les tests. Chacun vérifie ensuite ses pages du front (test 9).</td></tr>
+  <tr><td>Swagger agrégé de la gateway</td><td>Les documents restent publics (ligne c). Pour « Try it out » à travers la gateway, ajouter <code>springdoc.swagger-ui.oauth.client-id=georisk-web</code> dans la gateway, et vérifier que les documents pointent bien vers la gateway et pas vers le port de chaque service. À vérifier par Taha, qui a réglé l'agrégation.</td></tr>
+  <tr><td><code>/actuator/circuitbreakers</code></td><td>Passe en « jeton obligatoire » avec la ligne (f). Le rendre public pour la démonstration des disjoncteurs ? (une ligne dans (b))</td></tr>
+  <tr><td>CORS</td><td>Rien à faire tant que le front passe par le proxy Angular (même origine). À configurer dans la gateway seulement si le front est un jour servi depuis une autre adresse.</td></tr>
+  <tr><td>MS5 (FastAPI)</td><td>Protégé pour le front par la gateway. Son port direct (8085) reste ouvert pour MS1 et MS3 (appels internes), comme les <code>/internal/**</code> des services Spring.</td></tr>
+  <tr><td>Retour en arrière</td><td>Retirer la dépendance de l'étape 2 suffit à revenir à l'état actuel.</td></tr>
+</table>
+
+<h2>5. Message proposé pour l'équipe</h2>
+<div class="box info"><strong>À copier dans le groupe</strong>
+L'atelier 2 (sécuriser la gateway) n'est pas encore fait dans le projet. Je propose un plan en 6 étapes, adapté à notre gateway WebMVC (le code de l'atelier est en WebFlux et ne marche pas tel quel) : une dépendance, l'issuer-uri, une SecurityConfig, et un client Keycloak <code>gateway</code> pour la démonstration. Les microservices gardent leur propre sécurité. Taha, tu es d'accord pour qu'on le fasse ensemble sur une branche <code>gateway-security</code> ? Ensuite chacun vérifie ses pages du front. Le détail est dans le PDF « Sécuriser la gateway : proposition ».</div>
+
+<div class="footer">GeoRisk Habitat · Groupe 6 · Guide n° 5 « Sécuriser la gateway : proposition ». Compléments : n° 2 bilan par rapport aux ateliers · n° 4 la démarche pas à pas pour sécuriser un microservice (atelier 1).</div>
+
+</body>
+</html>

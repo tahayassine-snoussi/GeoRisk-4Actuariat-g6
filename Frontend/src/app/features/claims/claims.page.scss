@@ -95,3 +95,11 @@
     color: var(--gr-warning);
   }
 }
+
+// ---- List layout: a pre-claim has 3 buttons, stacked so that they do not squeeze the text ----
+.grid--list .card__actions {
+  @include gr.from(md) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

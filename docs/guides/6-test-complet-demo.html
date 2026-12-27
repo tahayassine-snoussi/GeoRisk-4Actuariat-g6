@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GeoRisk Habitat · Test complet de la démo</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .who { display:inline-block; border-radius:6px; padding:1px 8px; font-weight:700; font-size:8.5pt; color:#fff; white-space:nowrap; }
+  tr:has(th) { break-after:avoid; }
+  sup { line-height:0; font-size:7pt; }
+  .cl { background:#1d7e7c; } .ad { background:#1e3a5f; }
+  table.t { table-layout:fixed; }
+  table.t th:nth-child(1), table.t td:nth-child(1) { width:7%; font-weight:700; color:#1e3a5f; text-align:center; }
+  table.t th:nth-child(1) { color:#fff; }
+  table.t th:nth-child(2) { width:43%; }
+  table.t th:nth-child(4), table.t td:nth-child(4) { width:8%; text-align:center; }
+  .c { display:inline-block; width:14px; height:14px; border:1.5px solid #1e3a5f; border-radius:3px; }
+  .line td { height:26px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <p class="eyebrow">GeoRisk Habitat · Groupe 6 · 4e Actuariat</p>
+  <h1>Test complet de la démo</h1>
+  <p>Le parcours entier, du logement à l'indemnisation, avec le résultat attendu à chaque étape. Cochez la case quand le résultat est le bon.</p>
+  <div class="meta">
+    <span>27 décembre 2026</span>
+    <span>Branche pricing-service</span>
+    <span>Durée : environ 1 h</span>
+  </div>
+</div>
+
+<h2>1. À savoir avant de commencer</h2>
+
+<div class="box ok"><strong>Deux défauts corrigés le 27 décembre 2026</strong>
+<b>1. Le client voit son pré-sinistre.</b> MS2 envoie maintenant <code>keycloakUserId</code> à MS4, et le client répond lui-même dans « Mes sinistres » : « J'ai des dégâts » ou « Aucun dégât ».<br>
+<b>2. Plus de deuxième alerte après le paiement.</b> Une alerte confirmée reste l'alerte en cours jusqu'à la fin de ses 24 h.<br>
+<b>Avant de tester :</b> redémarrer MS2 et MS5 avec le nouveau code. Les pré-sinistres créés avant la correction restent visibles seulement par l'administrateur.</div>
+
+<h3>Choisir la bonne zone</h3>
+<p>Seule une alerte <b>rouge</b> ouvre un pré-sinistre. Avec 120 mm de pluie, il faut un score d'au moins 50.</p>
+<table>
+  <tr><th style="width:24%">Zone</th><th style="width:24%">Score → avec 120 mm</th><th>Usage</th></tr>
+  <tr><td><b>Ben Arous (Z03)</b></td><td>68 → 84 %, rouge</td><td>Scénario principal de ce test</td></tr>
+  <tr><td><b>Manouba (Z04)</b></td><td>58 → 79 %, rouge</td><td>Variante « classé sans suite »</td></tr>
+  <tr><td><b>Tunis Centre (Z01)</b></td><td>64 → 82 %, rouge</td><td>À <b>garder intacte</b> pour le jour de la validation</td></tr>
+  <tr><td>Nabeul (Z05)</td><td>Déjà utilisée lors des essais</td><td>À éviter : une ancienne alerte peut encore attendre dans les files de RabbitMQ</td></tr>
+  <tr><td>Sousse, Sfax, Jendouba</td><td>49, 46, 44 → orange</td><td>À éviter : alerte orange, pas de pré-sinistre</td></tr>
+</table>
+<p class="small">Une zone ne rejoue pas bien deux fois de suite : tant qu'une alerte est active (24 h), la simulation la met à jour sans ouvrir de nouveau pré-sinistre.</p>
+
+<h3>Démarrer les services, dans cet ordre</h3>
+<table class="t">
+  <tr><th>N°</th><th>Service</th><th>Vérification</th><th>OK</th></tr>
+  <tr><td>1</td><td>PostgreSQL (5432), RabbitMQ (5672), MySQL (3306)</td><td><code>http://localhost:15672</code> s'ouvre. Penser à lancer MySQL (XAMPP) : MS4 en a besoin.</td><td><span class="c"></span></td></tr>
+  <tr><td>2</td><td>Keycloak (8080)</td><td><code>http://localhost:8080</code> s'ouvre</td><td><span class="c"></span></td></tr>
+  <tr><td>3</td><td>Eureka (8761)</td><td><code>http://localhost:8761</code> s'ouvre</td><td><span class="c"></span></td></tr>
+  <tr><td>4</td><td><b>config-server (8888)</b>, après Eureka et <b>avant tous les autres</b></td><td><code>http://localhost:8888/pricing-service/default</code> affiche la configuration de MS3</td><td><span class="c"></span></td></tr>
+  <tr><td>5</td><td>MS1 (8081), avec la variable <code>KEYCLOAK_ADMIN_CLIENT_SECRET</code> dans IntelliJ</td><td>Visible dans Eureka</td><td><span class="c"></span></td></tr>
+  <tr><td>6</td><td>MS2 (8082), puis MS3 (8083)</td><td>Visibles dans Eureka</td><td><span class="c"></span></td></tr>
+  <tr><td>7</td><td>MS4 (8084), <b>après MS2</b></td><td>Visible dans Eureka. Une ancienne alerte de Nabeul peut attendre dans sa file : MS4 interroge MS2 pour la traiter.</td><td><span class="c"></span></td></tr>
+  <tr><td>8</td><td>MS5 (8085), gateway (8086)</td><td>Les 5 services, la gateway et le config-server sont dans Eureka</td><td><span class="c"></span></td></tr>
+  <tr><td>9</td><td>Front (4200)</td><td><code>http://localhost:4200</code> s'ouvre</td><td><span class="c"></span></td></tr>
+</table>
+<p>Commande pour MS5, depuis <code>Backend\microservices\risk-engine-service</code> :</p>
+<pre><code>.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8085</code></pre>
+<p>Commande pour le front, depuis <code>Frontend</code> (pas depuis la racine du projet) :</p>
+<pre><code>npm start</code></pre>
+
+<h3>Les deux comptes</h3>
+<p><span class="who cl">CLIENT</span> le compte qui finit par <b>222</b>, dans une fenêtre normale. <span class="who ad">ADMIN</span> le compte qui finit par <b>555</b>, dans une fenêtre <b>privée</b>. Les deux restent ainsi connectés en même temps.</p>
+
+<h2>2. Scénario principal : de l'assurance à l'indemnisation</h2>
+
+<h3>A. Assurer un logement à Ben Arous</h3>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>A1</td><td><span class="who cl">CLIENT</span> « Mes propriétés » → « Ajouter un logement » : <b>Maison</b>, année <b>1995</b>, valeur <b>200 000 TND</b>, point placé près de Ben Arous sur la carte</td><td>Le formulaire affiche « Zone Z03 · Ben Arous ». Le logement passe directement à « <b>Tarifée</b> ».</td><td><span class="c"></span></td></tr>
+  <tr><td>A2</td><td><span class="who cl">CLIENT</span> « Mes devis »</td><td>Un devis valide, score 68, franchise 1 000 TND, prime <b>653,23 TND</b> par an</td><td><span class="c"></span></td></tr>
+  <tr><td>A3</td><td><span class="who cl">CLIENT</span> « Mes propriétés » → « Souscrire » sur ce logement, puis envoyer le formulaire pré-rempli</td><td>Contrat « <b>Proposée</b> », plafond 200 000 TND</td><td><span class="c"></span></td></tr>
+  <tr><td>A4</td><td><span class="who ad">ADMIN</span> « Mes contrats » → « Administration » → « Valider »</td><td>Contrat « <b>Active</b> »</td><td><span class="c"></span></td></tr>
+  <tr><td>A5</td><td><span class="who cl">CLIENT</span> Recharger « Mes propriétés » et « Mes devis »</td><td>Logement « <b>Assurée</b> », suppression impossible, et devis lié à un contrat. MS1 et MS3 ont reçu le message de MS2.</td><td><span class="c"></span></td></tr>
+</table>
+
+<h3>B. Déclencher l'alerte</h3>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>B1</td><td><span class="who ad">ADMIN</span> « Zones à risque » → « Gestion des zones » (en haut à droite) → Ben Arous, <b>120 mm</b>, dans <b>1 h</b> → « Simuler » → « Confirmer »</td><td>« Vigilance rouge », probabilité d'environ 84 %, alerte : <b>Aucune</b>. C'est normal : il faut deux évaluations de suite.</td><td><span class="c"></span></td></tr>
+  <tr><td>B2</td><td><span class="who ad">ADMIN</span> Refaire la même simulation</td><td>Alerte : <b>Créée</b>. Elle apparaît dans « Alertes envoyées », « En attente ».</td><td><span class="c"></span></td></tr>
+  <tr><td>B3</td><td><span class="who cl">CLIENT</span> « Zones à risque »</td><td>Bandeau « Vigilance rouge à Ben Arous »</td><td><span class="c"></span></td></tr>
+  <tr><td>B4</td><td><span class="who cl">CLIENT</span> « Mes contrats » → ouvrir le contrat</td><td>« Alertes actives » montre une alerte rouge (message MS5 → MS2)</td><td><span class="c"></span></td></tr>
+  <tr><td>B5</td><td><span class="who cl">CLIENT</span> « Mes sinistres »</td><td>Un sinistre « <b>Pré-ouvert</b> », « Alerte inondation », dommages « À évaluer » (message MS5 → MS4). L'administrateur voit celui de chaque contrat actif de la zone.</td><td><span class="c"></span></td></tr>
+</table>
+
+<h3>C. Traiter et payer le sinistre</h3>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>C1</td><td><span class="who cl">CLIENT</span> « J'ai des dégâts », puis accepter la question</td><td>« Déclaré ». Les deux boutons disparaissent.</td><td><span class="c"></span></td></tr>
+  <tr><td>C2</td><td><span class="who ad">ADMIN</span> « Lancer l'expertise »</td><td>« En expertise ». « Accepter » et « Refuser » restent bloqués.</td><td><span class="c"></span></td></tr>
+  <tr><td>C3</td><td><span class="who ad">ADMIN</span> Colonne Expertise → « Ajouter » : Inondation, EXP-01, date du jour, dommages évalués <b>20 000 TND</b>, un constat</td><td>Expertise enregistrée. « Accepter » devient possible.</td><td><span class="c"></span></td></tr>
+  <tr><td>C4</td><td><span class="who ad">ADMIN</span> « Accepter »</td><td>Montant proposé : <b>19 000 TND</b> (20 000 − franchise 1 000). Après validation : « Accepté ».</td><td><span class="c"></span></td></tr>
+  <tr><td>C5</td><td><span class="who ad">ADMIN</span> « Payer » 19 000 TND</td><td>« <b>Indemnisé</b> »</td><td><span class="c"></span></td></tr>
+</table>
+
+<h3>D. Vérifier que le système a appris</h3>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>D1</td><td><span class="who ad">ADMIN</span> « Gestion des zones » → « Actualiser »</td><td>Ben Arous : score <b>68 → 73</b>, indemnités 19 000 TND. L'alerte est « <b>Confirmée</b> » (message MS4 → MS5).</td><td><span class="c"></span></td></tr>
+  <tr><td>D2</td><td><span class="who cl">CLIENT</span> Ajouter un 2<sup>e</sup> logement identique (Maison, 1995, 200 000 TND, Ben Arous)</td><td>Nouvelle prime : <b>681,61 TND</b>, soit + 28,38 TND</td><td><span class="c"></span></td></tr>
+  <tr><td>D3</td><td><span class="who cl">CLIENT</span> Rouvrir le premier devis</td><td>Toujours <b>653,23 TND</b> : le score d'un devis est figé</td><td><span class="c"></span></td></tr>
+  <tr><td>D4</td><td><span class="who ad">ADMIN</span> Refaire la simulation de B1 à Ben Arous</td><td>Alerte : « <b>Déjà active, mise à jour</b> », et aucun nouveau pré-sinistre : c'est la même inondation</td><td><span class="c"></span></td></tr>
+</table>
+<div class="box ok"><strong>La phrase à dire au jury</strong>
+Un sinistre payé confirme l'alerte, augmente le score de la zone, et le prochain client paie une prime ajustée au risque réel.</div>
+
+<h2>3. Les variantes</h2>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>E1</td><td><b>Pré-sinistre écarté.</b> Refaire A1 à B2 à <b>Manouba</b>, puis <span class="who cl">CLIENT</span> « Mes sinistres » → « Aucun dégât »</td><td>Sinistre « Classé sans suite ». Score inchangé (58). L'alerte reste « En attente » : elle devient « Fausse alerte » après 24 h, si aucun sinistre n'est payé.</td><td><span class="c"></span></td></tr>
+  <tr><td>E2</td><td><b>Déclaration par le client.</b> <span class="who cl">CLIENT</span> « Mes sinistres » → « Déclarer un sinistre » : contrat de Ben Arous, date du jour, 5 000 TND</td><td>« Déclaré », origine « Déclaration », visible dans « Mes sinistres »</td><td><span class="c"></span></td></tr>
+  <tr><td>E3</td><td><b>Refus.</b> <span class="who ad">ADMIN</span> Sur ce sinistre : lancer l'expertise, l'ajouter avec « Autre cause », puis « Refuser » avec un motif</td><td>« Refusé ». Le client voit le motif dans le détail. Le score de la zone ne change pas.</td><td><span class="c"></span></td></tr>
+</table>
+
+<h2>4. La gestion des zones</h2>
+<div class="box danger"><strong>Ne jamais supprimer Z01 à Z10</strong>
+La suppression est définitive et efface aussi les pluies et les alertes de la zone. Tester uniquement sur la zone créée ici.</div>
+<table class="t">
+  <tr><th>N°</th><th>Action <span style="font-weight:400">(ADMIN)</span></th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>F1</td><td>« Ajouter une zone » : « Zone de test », altitude 10 m, cours d'eau 1 km, 2 crues</td><td>La zone apparaît dans le tableau, avec un score calculé</td><td><span class="c"></span></td></tr>
+  <tr><td>F2</td><td>Crayon : passer les crues de 2 à 4</td><td>Modification enregistrée</td><td><span class="c"></span></td></tr>
+  <tr><td>F3</td><td>Corbeille : taper un mauvais code, puis le bon</td><td>« Supprimer » reste bloqué avec le mauvais code. Avec le bon, la zone disparaît.</td><td><span class="c"></span></td></tr>
+</table>
+
+<h2>5. La sécurité</h2>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>G1</td><td>Sans connexion, la commande ci-dessous</td><td><b>401</b></td><td><span class="c"></span></td></tr>
+  <tr><td>G2</td><td><span class="who cl">CLIENT</span> « Zones à risque », « Mes contrats », « Mes sinistres »</td><td>Aucun bouton d'administration</td><td><span class="c"></span></td></tr>
+  <tr><td>G3</td><td><span class="who cl">CLIENT</span> Taper l'adresse <code>/espace/risques/gestion</code></td><td>La page de gestion ne s'ouvre pas</td><td><span class="c"></span></td></tr>
+  <tr><td>G4</td><td>Swagger de MS4 (<code>http://localhost:8084/swagger-ui.html</code>), « Authorize » avec le compte <span class="who cl">CLIENT</span>, puis <code>POST /api/claims/pending-check</code></td><td><b>403</b> : rôle insuffisant</td><td><span class="c"></span></td></tr>
+</table>
+<pre><code>curl.exe -s -o NUL -w "%{http_code}" http://localhost:8086/api/zones</code></pre>
+
+<h2>6. Le Config Server</h2>
+<p>La configuration de tous les services est dans <code>Backend/config-server/src/main/resources/config-repo</code>. Ce test change un tarif de MS3 <b>sans le redémarrer</b>.</p>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>I1</td><td>Ouvrir <code>http://localhost:8888/claims-service/docker</code></td><td>Les fichiers du profil docker, puis ceux par défaut. Aucun mot de passe : seulement des variables.</td><td><span class="c"></span></td></tr>
+  <tr><td>I2</td><td>Dans <code>pricing-service.properties</code>, passer <code>pricing.base-rate</code> de 0.001 à <b>0.002</b>, puis <b>Ctrl+F9</b> dans IntelliJ</td><td><code>http://localhost:8888/pricing-service/default</code> affiche 0.002. MS3 utilise encore l'ancien tarif.</td><td><span class="c"></span></td></tr>
+  <tr><td>I3</td><td>Swagger de MS3 (<code>http://localhost:8083/swagger-ui.html</code>), « Authorize » avec le compte <span class="who cl">CLIENT</span>, puis <code>POST /actuator/refresh</code></td><td><b>403</b> : réservé à l'administrateur</td><td><span class="c"></span></td></tr>
+  <tr><td>I4</td><td>Même chose avec le compte <span class="who ad">ADMIN</span></td><td><b>200</b>, avec la liste <code>["pricing.base-rate"]</code></td><td><span class="c"></span></td></tr>
+  <tr><td>I5</td><td><span class="who cl">CLIENT</span> Ajouter un logement identique à celui de D2</td><td>La prime a <b>doublé</b> : 1 363,22 TND au lieu de 681,61. Les anciens devis ne changent pas.</td><td><span class="c"></span></td></tr>
+  <tr><td>I6</td><td><b>Remettre 0.001</b>, Ctrl+F9, puis refaire I4</td><td>Le tarif normal est revenu</td><td><span class="c"></span></td></tr>
+</table>
+
+<h2>7. Les pannes</h2>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>H1</td><td>Arrêter <b>MS5</b>, puis ouvrir « Zones à risque »</td><td>« Zones indisponibles » et « Réessayer ». Le reste du site marche.</td><td><span class="c"></span></td></tr>
+  <tr><td>H2</td><td>Relancer MS5, attendre 30 s, « Réessayer »</td><td>La carte revient</td><td><span class="c"></span></td></tr>
+  <tr><td>H3</td><td>Arrêter <b>MS3</b>, puis <span class="who cl">CLIENT</span> ajoute un logement</td><td>Logement enregistré, statut « <b>Enregistrée</b> », sans devis</td><td><span class="c"></span></td></tr>
+  <tr><td>H4</td><td>Relancer MS3, attendre 30 s, « Demander le devis »</td><td>Le logement passe à « Tarifée »</td><td><span class="c"></span></td></tr>
+  <tr><td>H5</td><td>Noter le numéro du contrat à la fin de son adresse (<code>/espace/contrats/<b>N</b></code>). Arrêter <b>MS2</b>, puis <span class="who cl">CLIENT</span> déclare un sinistre avec ce numéro</td><td>Sinistre « <b>Vérification en attente</b> »</td><td><span class="c"></span></td></tr>
+  <tr><td>H6</td><td>Relancer MS2, attendre 30 s, <span class="who ad">ADMIN</span> bouton de revérification dans « Gestion des sinistres »</td><td>Le sinistre passe à « Déclaré »</td><td><span class="c"></span></td></tr>
+</table>
+
+<h2>8. Si ça ne marche pas</h2>
+<table>
+  <tr><th style="width:36%">Ce que vous voyez</th><th>Quoi vérifier</th></tr>
+  <tr><td>Alerte « Déjà active, mise à jour »</td><td>La zone a déjà une alerte de moins de 24 h. Prendre une autre zone de score 50 ou plus.</td></tr>
+  <tr><td>Alerte créée, mais pas de pré-sinistre</td><td>L'alerte est-elle rouge ? Le contrat était-il « Active » <b>avant</b> l'alerte ? MS2 et MS4 sont-ils démarrés ? Regarder ensuite les files dans RabbitMQ : un message dans une file d'erreurs (DLQ) veut dire que MS2 ne répondait pas.</td></tr>
+  <tr><td>Payé, mais score inchangé</td><td>MS5 est-il connecté à RabbitMQ ? Cliquer sur « Actualiser ». Le score gagne au plus 20 points au total.</td></tr>
+  <tr><td>Le client ne voit pas son pré-sinistre</td><td>MS2 a-t-il été redémarré avec la correction <b>avant</b> l'alerte ? Le contrat est-il bien celui de ce compte ? Un ancien contrat sans compte Keycloak reste visible seulement par l'administrateur.</td></tr>
+  <tr><td>Logement qui reste « Enregistrée »</td><td>MS3 et MS5 sont-ils démarrés ? Puis « Demander le devis ».</td></tr>
+  <tr><td>Prime différente de celle du guide</td><td>Vérifier le type, l'année, la valeur et le score de la zone affiché sur le devis.</td></tr>
+  <tr><td>Un service Spring s'arrête au démarrage avec « Could not locate PropertySource »</td><td>Le config-server n'est pas démarré. Le lancer, puis relancer le service.</td></tr>
+  <tr><td>Le refresh renvoie une liste vide <code>[]</code></td><td>Le Config Server n'a pas vu la modification : refaire Ctrl+F9 (Build Project), puis relancer le refresh.</td></tr>
+  <tr><td>401 partout</td><td>Session expirée : se reconnecter. Vérifier que Keycloak tourne.</td></tr>
+  <tr><td>Erreur 503 juste après un redémarrage</td><td>Attendre 30 s : le service doit revenir dans Eureka et le disjoncteur se refermer.</td></tr>
+</table>
+
+<h2>9. Bilan du test</h2>
+<p>Notez le numéro de l'étape qui échoue et le message affiché : cela suffit pour retrouver la cause.</p>
+<table>
+  <tr><th style="width:12%">Étape</th><th>Message ou comportement observé</th><th style="width:22%">Service concerné</th></tr>
+  <tr class="line"><td></td><td></td><td></td></tr>
+  <tr class="line"><td></td><td></td><td></td></tr>
+  <tr class="line"><td></td><td></td><td></td></tr>
+  <tr class="line"><td></td><td></td><td></td></tr>
+</table>
+<p class="small">Limites connues : la cloche de notifications affiche encore des données d'exemple, et le port direct de MS5 (8085) ne vérifie pas les rôles : la protection est dans la gateway.</p>
+
+<div class="footer">GeoRisk Habitat · Groupe 6 · Guide n° 6 « Test complet de la démo ». Les primes et les probabilités sont calculées avec les règles du code au 27 décembre 2026, sans pluie réelle en plus.</div>
+
+</body>
+</html>

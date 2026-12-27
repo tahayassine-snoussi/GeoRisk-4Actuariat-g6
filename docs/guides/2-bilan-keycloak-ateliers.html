@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GeoRisk Habitat · Bilan Keycloak par rapport aux ateliers</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="cover">
+  <p class="eyebrow">GeoRisk Habitat · Groupe 6 · 4e Actuariat</p>
+  <h1>Bilan Keycloak : où en est-on ?</h1>
+  <p>Comparaison entre ce que Taha (MS1, front) et Mariem (installation, MS3, front « Mes devis ») ont réalisé et ce que demandent les deux ateliers de la cheffe de module, puis la liste de ce qu'il reste à faire.</p>
+  <div class="meta">
+    <span>Atelier 1 : sécurisation d'un microservice</span>
+    <span>Atelier 2 : sécurisation de l'API Gateway</span>
+    <span>État au 16 décembre 2026</span>
+  </div>
+</div>
+
+<h2>1. Résumé</h2>
+<div class="cols">
+  <div class="box ok"><strong>Ce qui marche</strong>Keycloak installé et configuré (realm <code>georisk</code>), inscription et connexion réelles depuis Angular, MS1 protégé par JWT avec lecture des rôles, création des comptes par l'API admin.</div>
+  <div class="box danger"><strong>Ce qui manque</strong>La sécurité ne couvre que MS1. MS2, MS3, MS4, MS5 et la gateway acceptent encore toutes les requêtes sans jeton. Pas de <code>@PreAuthorize</code>, pas de procédure Postman.</div>
+</div>
+<p><b>En une phrase :</b> l'équipe est <b>au-dessus</b> de l'atelier 1 pour MS1 (intégration complète avec le front, ce que l'atelier ne demande pas), mais <b>en dessous</b> pour l'ensemble du projet : l'atelier 1 doit être appliqué à chaque microservice, et l'atelier 2 n'est pas commencé.</p>
+
+<p class="small">Légende :
+<span class="tag t-ok">Fait</span> conforme à l'atelier ·
+<span class="tag t-plus">Au-dessus</span> va plus loin que l'atelier ·
+<span class="tag t-part">Partiel</span> fait autrement ou incomplet ·
+<span class="tag t-no">Manquant</span> pas fait</p>
+
+<h2>2. Atelier 1 : sécuriser un microservice</h2>
+<p class="small">Objectifs de l'atelier : sécuriser un microservice avec OAuth 2.0 et Keycloak, et autoriser l'exécution des méthodes selon les rôles.</p>
+<table>
+  <tr><th style="width:27%">Demandé par l'atelier</th><th style="width:38%">Ce que nous avons fait</th><th style="width:12%">État</th><th>Remarque</th></tr>
+  <tr><td>Créer un realm</td><td>Realm <code>georisk</code></td><td><span class="tag t-ok">Fait</span></td><td>Pas encore exporté dans le dépôt</td></tr>
+  <tr><td>Créer un client (Standard flow, Direct access grants, Service accounts)</td><td><code>georisk-web</code> (public, pour Angular) et <code>georisk-backend</code> (compte de service, realm master, scope <code>kc-admin-api</code>)</td><td><span class="tag t-plus">Au-dessus</span></td><td>Deux clients aux rôles distincts au lieu d'un seul</td></tr>
+  <tr><td>Créer deux rôles (user, admin)</td><td><code>CLIENT</code>, rôle par défaut de chaque inscrit. <code>ADMIN</code> utilisé dans le code de MS1</td><td><span class="tag t-part">Partiel</span></td><td>La création du rôle ADMIN n'est pas dans le guide de Taha : à vérifier chez chacun</td></tr>
+  <tr><td>Créer deux utilisateurs (un admin, un user), mot de passe non temporaire</td><td>Les utilisateurs sont créés par l'inscription depuis le front (API admin)</td><td><span class="tag t-part">Partiel</span></td><td>Aucun utilisateur ADMIN de test : impossible de montrer la différence de droits</td></tr>
+  <tr><td>Relier les utilisateurs au client (Role mapping)</td><td>Rôles de realm attribués automatiquement (rôle par défaut)</td><td><span class="tag t-ok">Fait</span></td><td>Rôles de realm plutôt que rôles de client : plus simple, à justifier en soutenance</td></tr>
+  <tr><td>Dépendances security + oauth2-resource-server</td><td>MS1 : <code>spring-boot-starter-security-oauth2-resource-server</code> (Spring Boot 4)</td><td><span class="tag t-ok">Fait</span></td><td>MS1 uniquement</td></tr>
+  <tr><td><code>issuer-uri</code> dans application.properties</td><td>MS1 : <code>http://localhost:8080/realms/georisk</code></td><td><span class="tag t-ok">Fait</span></td><td>MS1 uniquement</td></tr>
+  <tr><td><code>SecurityConfig</code> : actuator ouvert, le reste authentifié, JWT</td><td>MS1 : deux chaînes de filtres (H2 locale + API), sans état, routes publiques d'inscription, conversion <code>realm_access.roles</code> → <code>ROLE_*</code></td><td><span class="tag t-plus">Au-dessus</span></td><td>L'atelier utilise <code>Customizer.withDefaults()</code>, qui ne lit pas les rôles Keycloak</td></tr>
+  <tr><td><b><code>@EnableMethodSecurity</code> : autoriser les méthodes selon les rôles</b></td><td>MS1 : règles par URL (<code>hasRole("ADMIN")</code>) dans SecurityConfig, sans <code>@PreAuthorize</code></td><td><span class="tag t-part">Partiel</span></td><td>Objectif explicite de l'atelier : ajouter <code>@EnableMethodSecurity</code> et <code>@PreAuthorize</code></td></tr>
+  <tr><td>Test Postman : 401 sans jeton</td><td>Vérifié par le front et par des appels, pas de collection Postman</td><td><span class="tag t-part">Partiel</span></td><td>À préparer pour la démonstration</td></tr>
+  <tr><td>Test Postman : obtenir un jeton (OAuth 2.0) puis appeler une méthode</td><td>Le jeton est obtenu par Angular (Direct access grants)</td><td><span class="tag t-no">Manquant</span></td><td>Procédure Postman à écrire (jeton admin et jeton client)</td></tr>
+  <tr><td>Application à chaque microservice</td><td>MS1 seulement</td><td><span class="tag t-no">Manquant</span></td><td>MS2, MS3, MS4 non sécurisés. MS5 (Python) : à décider en équipe</td></tr>
+</table>
+
+<h3>Ce que nous avons fait en plus de l'atelier</h3>
+<ul>
+  <li><b>Inscription en libre-service</b> : MS1 crée l'utilisateur dans Keycloak via l'API d'administration (compte de service), puis enregistre le propriétaire lié par <code>keycloakUserId</code>.</li>
+  <li><b>Front Angular connecté</b> : connexion, jeton envoyé par un intercepteur, garde de routes, mode simulé (<code>useMockAuth</code>) pour travailler sans Keycloak.</li>
+  <li><b>Isolation des données</b> dans MS1 : chaque propriétaire ne voit que ses logements (identité tirée du <code>sub</code> du jeton).</li>
+  <li><b>Politique de mot de passe</b> identique dans Keycloak, le formulaire Angular et MS1.</li>
+  <li><b>Secret hors du dépôt</b> (variable d'environnement), et guide d'installation pour l'équipe.</li>
+</ul>
+
+<h2>3. Atelier 2 : sécuriser l'API Gateway</h2>
+<p class="small">Objectifs de l'atelier : sécuriser la gateway avec OAuth 2.0, et donc l'accès à l'ensemble des microservices.</p>
+<table>
+  <tr><th style="width:27%">Demandé par l'atelier</th><th style="width:38%">État dans notre projet</th><th style="width:12%">État</th><th>Remarque</th></tr>
+  <tr><td>Client Keycloak <code>gateway</code> (Client credentials)</td><td>Inexistant</td><td><span class="tag t-no">Manquant</span></td><td>À créer dans le realm <code>georisk</code></td></tr>
+  <tr><td>Dépendances security + oauth2-resource-server dans la gateway</td><td>Absentes</td><td><span class="tag t-no">Manquant</span></td><td>Ne pas ajouter <code>webflux</code> : voir l'encadré</td></tr>
+  <tr><td><code>SecurityConfig</code> de la gateway</td><td>Absente : la gateway laisse tout passer</td><td><span class="tag t-no">Manquant</span></td><td>Version WebMVC (<code>HttpSecurity</code>) à écrire</td></tr>
+  <tr><td><code>issuer-uri</code> dans la gateway</td><td>Absent</td><td><span class="tag t-no">Manquant</span></td><td><code>http://localhost:8080/realms/georisk</code></td></tr>
+  <tr><td>Eureka : gateway et service enregistrés</td><td>Gateway (8086) et services visibles dans Eureka (8761)</td><td><span class="tag t-ok">Fait</span></td><td></td></tr>
+  <tr><td>Test : 401 sans jeton via la gateway</td><td>Aujourd'hui 200 sans jeton pour MS2 à MS5</td><td><span class="tag t-no">Manquant</span></td><td></td></tr>
+  <tr><td>Test Postman : jeton Client credentials, puis accès via la gateway</td><td>Non fait</td><td><span class="tag t-no">Manquant</span></td><td></td></tr>
+</table>
+
+<div class="box warn"><strong>Attention : notre gateway n'est pas en WebFlux</strong>
+L'atelier utilise Spring Cloud Gateway <b>réactif</b> (<code>@EnableWebFluxSecurity</code>, <code>ServerHttpSecurity</code>, <code>SecurityWebFilterChain</code>). Notre gateway est en <b>WebMVC</b> (<code>spring-cloud-starter-gateway-server-webmvc</code>). Copier le code de l'atelier ne marchera pas, et ajouter <code>spring-boot-starter-webflux</code> créerait un conflit. Il faut la version servlet ci-dessous.</div>
+
+<pre><code>@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+    @Bean
+    SecurityFilterChain gatewayChain(HttpSecurity http) throws Exception {
+        http.csrf(c -&gt; c.disable())
+            .cors(Customizer.withDefaults())
+            .sessionManagement(s -&gt; s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -&gt; auth
+                .requestMatchers("/eureka/**", "/actuator/health/**", "/fallback/**",
+                                 "/swagger-ui/**", "/v3/api-docs/**", "/*/v3/api-docs/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/proprietaires/register").permitAll()
+                .anyRequest().authenticated())
+            .oauth2ResourceServer(o -&gt; o.jwt(Customizer.withDefaults()));
+        return http.build();
+    }
+}</code></pre>
+<p class="small">La gateway <b>transmet</b> l'en-tête <code>Authorization</code> au microservice, qui revérifie le jeton et applique ses propres règles de rôles (défense en profondeur). Les chemins exacts sont à valider avec le fichier de routes de la gateway.</p>
+
+<h2>4. État par microservice</h2>
+<table>
+  <tr><th>Service</th><th>Responsable</th><th>Resource server (JWT)</th><th>Rôles / méthodes</th><th>Propriété des données</th></tr>
+  <tr><td>MS1 property</td><td>Taha</td><td><span class="tag t-ok">Fait</span></td><td><span class="tag t-part">Par URL</span></td><td><span class="tag t-ok">Fait (sub)</span></td></tr>
+  <tr><td>MS2 policy</td><td>Fathi</td><td><span class="tag t-no">Non</span></td><td><span class="tag t-no">Non</span></td><td><span class="tag t-no">Non</span></td></tr>
+  <tr><td>MS3 pricing</td><td>Mariem</td><td><span class="tag t-no">Non</span></td><td><span class="tag t-no">Non</span></td><td><span class="tag t-no">Non</span> (via Feign MS1, prévu)</td></tr>
+  <tr><td>MS4 claims</td><td>Molka</td><td><span class="tag t-no">Non</span></td><td><span class="tag t-no">Non</span></td><td><span class="tag t-no">Non</span></td></tr>
+  <tr><td>MS5 risk-engine (Python)</td><td>Commun</td><td><span class="tag t-no">Non</span></td><td><span class="tag t-no">Non</span></td><td>Sans objet (données publiques de zones)</td></tr>
+  <tr><td>Gateway</td><td>Équipe</td><td><span class="tag t-no">Non</span></td><td>—</td><td>—</td></tr>
+  <tr><td>Front Angular</td><td>Taha, Mariem</td><td colspan="3"><span class="tag t-ok">Fait</span> connexion, inscription, intercepteur, garde de routes</td></tr>
+</table>
+
+<h2>5. Ce qu'il reste à faire</h2>
+
+<h3>Priorité 1 : chacun dans son microservice (atelier 1)</h3>
+<ol>
+  <li>Ajouter la dépendance <code>spring-boot-starter-security-oauth2-resource-server</code> et l'<code>issuer-uri</code>.</li>
+  <li>Ajouter une <code>SecurityConfig</code> sur le modèle de MS1 : Swagger et actuator ouverts, le reste authentifié, conversion des rôles Keycloak.</li>
+  <li>Ajouter <code>@EnableMethodSecurity</code> et des <code>@PreAuthorize</code> sur les méthodes. Exemple pour MS3 : gestion des zones = <code>ADMIN</code>, consultation de ses devis = <code>CLIENT</code> ou <code>ADMIN</code>.</li>
+  <li>Vérifier que l'utilisateur ne voit que <b>ses</b> données (contrats, devis, sinistres de ses logements).</li>
+  <li>Appels Feign entre services protégés : intercepteur qui transmet le jeton de l'utilisateur (<code>Authorization: Bearer …</code>).</li>
+</ol>
+
+<h3>Priorité 2 : la gateway (atelier 2, à faire ensemble)</h3>
+<ol>
+  <li>Créer le client <code>gateway</code> (Client credentials) dans le realm <code>georisk</code>.</li>
+  <li>Ajouter security + resource server à la gateway, avec la <b>version WebMVC</b> de SecurityConfig (partie 3).</li>
+  <li>Garder publics : inscription, Swagger, health, fallback.</li>
+  <li>Vérifier que le front marche toujours (il envoie déjà le jeton) et que la page d'inscription reste accessible.</li>
+</ol>
+
+<h3>Priorité 3 : configuration commune et démonstration</h3>
+<ol>
+  <li><b>Exporter le realm</b> (Realm settings → Action → Partial export, avec groupes, rôles et clients) dans <code>Backend/keycloak/realm-georisk.json</code>, pour que chacun l'importe. Le client <code>georisk-backend</code> du realm master se recrée à la main (secret propre à chacun).</li>
+  <li>Créer le rôle <code>ADMIN</code> et deux utilisateurs de test (un admin, un client), mot de passe non temporaire, et les noter dans le README.</li>
+  <li>Écrire une <b>collection Postman</b> : jeton client, jeton admin, jeton Client credentials (gateway), puis 401 sans jeton, 403 avec un rôle insuffisant, 200 avec le bon rôle.</li>
+  <li>Corriger l'affichage « Bonjour, ! » après l'inscription : le prénom n'est pas récupéré (partie de Taha).</li>
+</ol>
+
+<h3>Plus tard (amélioration, non demandé par les ateliers)</h3>
+<ul>
+  <li>Passer d'Angular au flux Authorization Code + PKCE au lieu de Direct access grants (recommandation OAuth 2.1).</li>
+  <li>Retirer la console H2 et « Full scope allowed » avant tout déploiement.</li>
+</ul>
+
+<h2>6. Répartition proposée</h2>
+<table>
+  <tr><th>Qui</th><th>Tâches</th></tr>
+  <tr><td>Taha (MS1)</td><td>Export du realm, rôle ADMIN et utilisateurs de test dans le guide, <code>@EnableMethodSecurity</code> + <code>@PreAuthorize</code>, bug « Bonjour, ! »</td></tr>
+  <tr><td>Mariem (MS3)</td><td>Sécuriser MS3 (atelier 1), vérification de propriété via Feign MS3 → MS1 avec transmission du jeton</td></tr>
+  <tr><td>Fathi (MS2)</td><td>Sécuriser MS2 (atelier 1), publication de <code>policy.issued</code> sur RabbitMQ</td></tr>
+  <tr><td>Molka (MS4)</td><td>Sécuriser MS4 (atelier 1)</td></tr>
+  <tr><td>Toute l'équipe</td><td>Gateway (atelier 2, version WebMVC), décision sur MS5, collection Postman commune</td></tr>
+</table>
+
+<div class="footer">Bilan établi à partir du code du dépôt GeoRisk-4Actuariat-g6 (branche pricing-service, à jour avec master), du guide Keycloak de Taha et des deux ateliers « Sécurisation d'un microservice » et « Sécurisation d'une API Gateway avec Keycloak ». Projet AWD · Esprit · 2026-2027.</div>
+</body>
+</html>

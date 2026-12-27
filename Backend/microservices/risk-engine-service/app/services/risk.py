@@ -38,7 +38,7 @@ def evaluate_zone(db: Session, zone: Zone, horizon_hours: int = DEFAULT_HORIZON_
     alert, created, escalated = None, False, False
     if scoring.at_least_orange(level) and scoring.at_least_orange(previous):
         alert_level = AlertLevel(level.value)
-        alert = alerts_service.active_pending_alert(db, zone.id, now)
+        alert = alerts_service.active_alert(db, zone.id, now)
         if alert is None:
             alert = HazardAlert(zone_id=zone.id, level=alert_level, probability=probability,
                                 valid_from=now, valid_to=now + timedelta(hours=ALERT_VALIDITY_HOURS))

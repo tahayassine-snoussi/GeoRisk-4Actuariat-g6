@@ -224,3 +224,47 @@ def test_dismissed_http_route(client):
     response = client.post("/events/preclaim-dismissed",
                            json={"eventId": "d", "claimId": 3, "zoneId": "Z02", "alertId": None})
     assert response.status_code == 200 and response.json()["status"] == "PROCESSED"
+
+
+# ----------------------------- pluie qui continue après le paiement -----------------------------
+
+def _rain_and_evaluate(Session, mm=120, times=2):
+    from app.models import ReadingSource, ReadingType
+    from app.services import risk
+    with Session() as db:
+        risk.add_reading(db, "Z01", ReadingType.FORECAST, ReadingSource.SIMULATED,
+                         utcnow() + timedelta(hours=1), mm)
+        zone = db.get(Zone, "Z01")
+        return [risk.evaluate_zone(db, zone).alert_created for _ in range(times)]
+
+
+def _alert_messages(published):
+    return [payload for key, payload in published if key == "hazard.alert.issued"]
+
+
+def test_no_second_alert_after_payment_while_rain_continues(factory, published):
+    """Même inondation : pas de seconde alerte, donc pas de second pré-sinistre."""
+    _alert(factory)
+    assert consumer.handle_claim_settled(_msg(alertId="A1"), factory) == consumer.ACK
+    assert _rain_and_evaluate(factory, times=3) == [False, False, False]
+    assert _alert_messages(published) == []
+    assert _outcome(factory) == Outcome.CONFIRMED
+    with factory() as db:
+        assert len(db.scalars(select(HazardAlert)).all()) == 1
+
+
+def test_new_flood_after_a_confirmed_alert_has_expired_creates_an_alert(factory, published):
+    _alert(factory, hours_ago=30, outcome=Outcome.CONFIRMED)
+    assert _rain_and_evaluate(factory) == [False, True]
+    assert len(_alert_messages(published)) == 1
+
+
+def test_confirmed_orange_alert_becoming_red_is_still_published(factory, published):
+    """ORANGE n'ouvre pas de pré-sinistre : le passage en RED doit prévenir MS2 et MS4, avec le même alertId."""
+    with factory() as db:
+        start = utcnow() - timedelta(hours=1)
+        db.add(HazardAlert(id="A1", zone_id="Z01", level=AlertLevel.ORANGE, probability=0.6, valid_from=start,
+                           valid_to=start + timedelta(hours=24), outcome=Outcome.CONFIRMED))
+        db.commit()
+    assert _rain_and_evaluate(factory) == [False, False]
+    assert [m["alertId"] for m in _alert_messages(published)] == ["A1"]
