@@ -22,10 +22,14 @@ public class CoverageResponse {
     private PolicyStatus status;
     private LocalDate startDate;
     private LocalDate endDate;
+    /** Propriétaire et zone du contrat : MS4 vérifie que le sinistre vient du bon client et de la bonne zone. */
+    private Long proprietaireId;
+    private String zoneId;
 
     public static CoverageResponse from(Policy p) {
         return new CoverageResponse(
                 p.getId(), p.getCoverageLimit(), p.getDeductible(),
-                p.getStatus(), p.getStartDate(), p.getEndDate());
+                p.getStatus(), p.getStartDate(), p.getEndDate(),
+                p.getProprietaireId(), p.getZoneId());
     }
 }
