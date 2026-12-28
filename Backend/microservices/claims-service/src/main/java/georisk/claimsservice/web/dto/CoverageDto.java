@@ -5,6 +5,7 @@ import java.time.LocalDate;
 
 /**
  * Réponse de policy-service (MS2) pour S6 : GET /internal/policies/{id}/coverage.
+ * proprietaireId sert à vérifier que la police appartient au propriétaire du sinistre.
  * zoneId sert à remplir la zone du sinistre (obligatoire pour claim.settled vers MS5).
  */
 public record CoverageDto(
@@ -14,5 +15,6 @@ public record CoverageDto(
         String status,          // PROPOSED, ACTIVE, REFUSED, EXPIRED, CANCELLED
         LocalDate startDate,
         LocalDate endDate,
-        String zoneId) {        // à ajouter côté MS2 (CoverageResponse) ; null tant que MS2 ne l'envoie pas
+        Long proprietaireId,
+        String zoneId) {
 }

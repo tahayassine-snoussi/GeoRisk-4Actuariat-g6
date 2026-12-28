@@ -82,6 +82,8 @@ public class ClaimServiceImpl implements IClaimService {
      * R5 - la date du sinistre doit être dans la période de la police     -> 409
      * R6 - plafond et franchise sont recopiés depuis la police (pas du client)
      * R7 - le propriétaire vient du jeton pour un CLIENT (jamais du corps), du corps pour un ADMIN
+     * R8 - la police doit appartenir à ce propriétaire                    -> 404 (CLIENT), 409 (ADMIN)
+     * R9 - la zone est celle de la police (jamais celle du corps)
      * Repli : policy-service indisponible -> sinistre enregistré en PENDING_CHECK
      */
     @Override
@@ -130,13 +132,19 @@ public class ClaimServiceImpl implements IClaimService {
             // (si la police n'existe pas : FeignException.NotFound -> 404 via GlobalExceptionHandler)
             CoverageDto coverage = policyClient.getCoverage(claim.getPolicyId());
 
+            // R8 : avant R4 et R5, pour ne pas révéler le statut ni les dates de la police d'un autre client
+            if (!belongsToOwner(claim, coverage)) {
+                throw new ResponseStatusException(user.admin() ? HttpStatus.CONFLICT : HttpStatus.NOT_FOUND,
+                        notOwnedMessage(claim));
+            }
+
             // R4 et R5
             String problem = coverageProblem(claim, coverage);
             if (problem != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, problem);
             }
 
-            // R6 : copie du plafond et de la franchise de la police
+            // R6 et R9 : copie du plafond, de la franchise et de la zone de la police
             applyCoverage(claim, coverage);
             claim.setStatus(claim.getOrigin() == ClaimOrigin.ALERT_PREOPEN
                     ? ClaimStatus.PRE_OPENED
@@ -150,6 +158,7 @@ public class ClaimServiceImpl implements IClaimService {
             log.warn("policy-service indisponible, sinistre mis en PENDING_CHECK : {}", e.getMessage());
             claim.setCoverageLimit(null);
             claim.setDeductible(null);
+            claim.setZoneId(null); // R9 : remplie par la revérification
             claim.setStatus(ClaimStatus.PENDING_CHECK);
         }
 
@@ -314,7 +323,9 @@ public class ClaimServiceImpl implements IClaimService {
         for (Claim claim : pendingClaims) {
             try {
                 CoverageDto coverage = policyClient.getCoverage(claim.getPolicyId());
-                String problem = coverageProblem(claim, coverage);
+                String problem = belongsToOwner(claim, coverage)
+                        ? coverageProblem(claim, coverage)
+                        : notOwnedMessage(claim);
                 if (problem == null) {
                     applyCoverage(claim, coverage);
                     claim.setStatus(ClaimStatus.DECLARED);
@@ -395,6 +406,16 @@ public class ClaimServiceImpl implements IClaimService {
         }
     }
 
+    /** R8 : la police est-elle celle du propriétaire du sinistre ? (non si MS2 n'envoie pas le propriétaire) */
+    private boolean belongsToOwner(Claim claim, CoverageDto coverage) {
+        return coverage.proprietaireId() != null
+                && coverage.proprietaireId().equals(claim.getProprietaireId());
+    }
+
+    private String notOwnedMessage(Claim claim) {
+        return "La police " + claim.getPolicyId() + " est introuvable parmi les contrats de ce propriétaire";
+    }
+
     /** Retourne la raison du refus, ou null si la police couvre le sinistre (R4, R5). */
     private String coverageProblem(Claim claim, CoverageDto coverage) {
         if (!"ACTIVE".equals(coverage.status())) {
@@ -428,14 +449,12 @@ public class ClaimServiceImpl implements IClaimService {
         }
     }
 
-    /** R6 : copie du plafond et de la franchise (et de la zone) de la police dans le sinistre. */
+    /** R6 et R9 : copie du plafond, de la franchise et de la zone de la police dans le sinistre. */
     private void applyCoverage(Claim claim, CoverageDto coverage) {
         claim.setCoverageLimit(coverage.coverageLimit());
         claim.setDeductible(coverage.deductible());
         // Zone de la police : MS5 en a besoin pour claim.settled et claim.preclaim.dismissed
-        if ((claim.getZoneId() == null || claim.getZoneId().isBlank()) && coverage.zoneId() != null) {
-            claim.setZoneId(coverage.zoneId());
-        }
+        claim.setZoneId(coverage.zoneId());
     }
 
     /** policy-service arrêté, absent d'Eureka, trop lent ou en erreur serveur. */

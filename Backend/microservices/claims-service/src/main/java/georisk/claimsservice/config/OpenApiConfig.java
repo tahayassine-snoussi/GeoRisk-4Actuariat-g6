@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.security.OAuthFlow;
 import io.swagger.v3.oas.annotations.security.OAuthFlows;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.annotations.servers.Server;
 import org.springframework.context.annotation.Configuration;
 
 /**
@@ -18,6 +19,7 @@ import org.springframework.context.annotation.Configuration;
 @OpenAPIDefinition(
         info = @Info(title = "claims-service (MS4)", version = "1.0",
                 description = "Sinistres, expertises et indemnisation"),
+        servers = @Server(url = "/"), // Swagger ouvert par la gateway : les appels passent par la gateway
         security = @SecurityRequirement(name = "keycloak"))
 @SecurityScheme(
         name = "keycloak",
