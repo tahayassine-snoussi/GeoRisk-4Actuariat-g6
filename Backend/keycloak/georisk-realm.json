@@ -9,6 +9,14 @@
   "accessTokenLifespan": 900,
   "roles": {
     "realm": [
+      { "name": "offline_access", "description": "Role standard de Keycloak" },
+      { "name": "uma_authorization", "description": "Role standard de Keycloak" },
+      {
+        "name": "default-roles-georisk",
+        "description": "Roles donnes a chaque nouvel inscrit",
+        "composite": true,
+        "composites": { "realm": ["offline_access", "uma_authorization", "CLIENT"] }
+      },
       { "name": "CLIENT", "description": "Proprietaire / assure" },
       { "name": "ADMIN", "description": "Assureur / administrateur GeoRisk" }
     ]

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GeoRisk Habitat · Lancer le projet avec Docker</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  tr:has(th) { break-after:avoid; }
+  h2, h3 { break-after:avoid; }
+  table.t { table-layout:fixed; }
+  table.t th:nth-child(1), table.t td:nth-child(1) { width:7%; font-weight:700; color:#1e3a5f; text-align:center; }
+  table.t th:nth-child(1) { color:#fff; }
+  table.t th:nth-child(2) { width:43%; }
+  table.t th:nth-child(4), table.t td:nth-child(4) { width:8%; text-align:center; }
+  .c { display:inline-block; width:14px; height:14px; border:1.5px solid #1e3a5f; border-radius:3px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <p class="eyebrow">GeoRisk Habitat · Groupe 6 · 4e Actuariat</p>
+  <h1>Lancer le projet avec Docker</h1>
+  <p>Guide pour Taha : démarrer tout le backend dans des conteneurs, vérifier qu'il marche, et savoir quoi faire en cas d'erreur.</p>
+  <div class="meta">
+    <span>27 décembre 2026</span>
+    <span>Branche pricing-service</span>
+    <span>Windows, PowerShell</span>
+  </div>
+</div>
+
+<h2>1. À savoir avant de commencer</h2>
+<div class="box warn"><strong>C'est le premier vrai lancement</strong>
+Les <code>.jar</code> se construisent et la configuration a été relue, mais aucun conteneur n'a encore été démarré. Une erreur est donc possible : la partie 7 explique quoi regarder et quoi envoyer.</div>
+<p>Docker lance <b>12 conteneurs</b> : les 5 microservices, la gateway, Eureka, le Config Server, Keycloak, RabbitMQ, MySQL et PostgreSQL. Le front reste en dehors : il se lance avec <code>npm start</code>.</p>
+<p>Les bases sont <b>neuves et vides</b>. Tes données et tes comptes habituels ne sont ni utilisés, ni modifiés.</p>
+
+<h3>Ce qu'il faut sur le PC</h3>
+<table>
+  <tr><th style="width:30%">Outil</th><th>Détail</th></tr>
+  <tr><td><b>Docker Desktop</b></td><td>Démarré, avec « Engine running » en bas à gauche. 16 Go de mémoire conseillés, et de la place sur le disque : prévoir au moins 15 Go libres.</td></tr>
+  <tr><td><b>JDK 17</b></td><td>Pour fabriquer les <code>.jar</code>. Maven n'est pas nécessaire, il est fourni avec le projet.</td></tr>
+  <tr><td><b>Node.js</b></td><td>22.22.3 ou plus (version 22), ou 24.15 ou plus. Pour le front.</td></tr>
+</table>
+<pre><code>docker version
+docker compose version
+node -v</code></pre>
+
+<h3>Arrêter ce qui utilise les mêmes ports</h3>
+<p>Arrête les services lancés dans IntelliJ et <b>ton Keycloak habituel</b>. Tes RabbitMQ, MySQL et PostgreSQL peuvent rester allumés : Docker utilise d'autres ports pour eux. Cette commande ne doit <b>rien</b> afficher :</p>
+<pre><code>Get-NetTCPConnection -State Listen -LocalPort 8080,8081,8082,8083,8084,8085,8086,8761,8888,3307,5433,15673 -ErrorAction SilentlyContinue | Select-Object LocalPort, OwningProcess</code></pre>
+
+<h2>2. Préparer le projet</h2>
+<h3>Étape 1 · Récupérer la branche</h3>
+<p>Si tu as des modifications en cours, commite-les d'abord. Depuis la racine du projet :</p>
+<pre><code>git fetch origin
+git switch pricing-service
+git pull
+cd Backend</code></pre>
+<p><b>Toutes les commandes Docker de ce guide se tapent dans le dossier <code>Backend</code>.</b></p>
+
+<h3>Étape 2 · Créer le fichier <code>.env</code></h3>
+<pre><code>Copy-Item .env.example .env
+notepad .env</code></pre>
+<p>Remplace les quatre valeurs <code>a_changer</code>, puis enregistre :</p>
+<table>
+  <tr><th style="width:42%">Variable</th><th>À quoi elle sert</th></tr>
+  <tr><td><code>KEYCLOAK_ADMIN_PASSWORD</code></td><td>Mot de passe de <code>admin</code> dans la console Keycloak de Docker</td></tr>
+  <tr><td><code>KEYCLOAK_ADMIN_CLIENT_SECRET</code></td><td>Secret que MS1 utilise pour créer les comptes</td></tr>
+  <tr><td><code>MYSQL_ROOT_PASSWORD</code></td><td>Base de MS4</td></tr>
+  <tr><td><code>DB_PASSWORD</code></td><td>Base de MS5</td></tr>
+</table>
+<div class="box info"><strong>Tu inventes ces valeurs toi-même</strong>
+Le Keycloak de Docker est neuf : il est créé avec le secret que tu écris ici. Tu n'as donc besoin du secret de personne. Utilise seulement des <b>lettres et des chiffres</b> : un <code>$</code> ou un <code>#</code> serait mal lu.</div>
+<div class="box danger"><strong>Ne jamais envoyer ni commiter le fichier <code>.env</code></strong>
+Il est déjà ignoré par Git. Le dépôt est public.</div>
+
+<h3>Étape 3 · Fabriquer les <code>.jar</code></h3>
+<pre><code>powershell -ExecutionPolicy Bypass -File build-jars.ps1</code></pre>
+<p>Le script finit par « <b>Tous les .jar sont prets.</b> ». La première fois, il télécharge beaucoup de fichiers.</p>
+
+<h2>3. Démarrer</h2>
+<p>Vérifie d'abord le fichier de configuration. Cette commande ne doit rien afficher :</p>
+<pre><code>docker compose config --quiet</code></pre>
+<p>Puis construis les images et démarre tout :</p>
+<pre><code>docker compose up -d --build</code></pre>
+<p>Le premier lancement est long, à cause des téléchargements. Ensuite, regarde l'état :</p>
+<pre><code>docker compose ps -a</code></pre>
+<table class="t">
+  <tr><th>N°</th><th>À vérifier</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>1</td><td><code>docker compose ps -a</code></td><td>12 lignes « Up ». Cinq sont aussi « healthy » : rabbitmq, mysqldb, postgres, discovery et config-server.</td><td><span class="c"></span></td></tr>
+  <tr><td>2</td><td><code>http://localhost:8761</code></td><td>7 applications dans Eureka : les 5 microservices, la gateway et le config-server. Attendre une ou deux minutes.</td><td><span class="c"></span></td></tr>
+  <tr><td>3</td><td><code>http://localhost:8888/claims-service/docker</code></td><td>La configuration du profil docker, avec <code>mysqldb</code> dans l'adresse de la base</td><td><span class="c"></span></td></tr>
+  <tr><td>4</td><td><code>http://localhost:8080</code></td><td>Keycloak s'ouvre. Connexion avec <code>admin</code> et ton mot de passe. Le realm <b>georisk</b> existe.</td><td><span class="c"></span></td></tr>
+  <tr><td>5</td><td><code>http://localhost:15673</code></td><td>RabbitMQ s'ouvre avec <code>guest</code> / <code>guest</code> (sauf si tu les as changés dans <code>.env</code>). Dans « Exchanges » : <code>georisk.events</code>.</td><td><span class="c"></span></td></tr>
+  <tr><td>6</td><td>La commande ci-dessous</td><td><b>401</b> : la gateway répond et refuse une demande sans connexion</td><td><span class="c"></span></td></tr>
+</table>
+<pre><code>curl.exe -s -o NUL -w "%{http_code}" http://localhost:8086/api/zones</code></pre>
+
+<h2>4. Lancer le front et créer les comptes</h2>
+<p>Dans un <b>deuxième terminal</b>, depuis la racine du projet :</p>
+<pre><code>cd Frontend
+npm install
+npm start</code></pre>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>7</td><td>Sur <code>http://localhost:4200</code>, « Devenir membre » : créer un premier compte, pour le <b>client</b></td><td>Compte créé et connexion possible. Cela vérifie MS1, Keycloak et ton secret.</td><td><span class="c"></span></td></tr>
+  <tr><td>8</td><td>Créer un deuxième compte, pour l'<b>administrateur</b>, avec une autre adresse</td><td>Compte créé</td><td><span class="c"></span></td></tr>
+  <tr><td>9</td><td>Dans Keycloak : realm <b>georisk</b> → « Users » → le deuxième compte → « Role mapping » → « Assign role » → <b>ADMIN</b> (rôle du realm)</td><td>ADMIN apparaît dans la liste des rôles</td><td><span class="c"></span></td></tr>
+  <tr><td>10</td><td>Se connecter avec ce compte dans une fenêtre <b>privée</b> (se reconnecter s'il était déjà ouvert)</td><td>« Zones à risque » montre le bouton « Gestion des zones »</td><td><span class="c"></span></td></tr>
+</table>
+
+<h2>5. Tester la chaîne complète</h2>
+<p>Suis les parties <b>A à D du guide 6</b> (<code>6-test-complet-demo.pdf</code>), avec Ben Arous. Ce parcours fait travailler tous les services et tous les messages RabbitMQ. Les points importants :</p>
+<table class="t">
+  <tr><th>N°</th><th>Étape du guide 6</th><th>Ce que cela prouve dans Docker</th><th>OK</th></tr>
+  <tr><td>11</td><td>A1 et A2 : le logement devient « Tarifée »</td><td>MS1, MS3 et MS5 se parlent</td><td><span class="c"></span></td></tr>
+  <tr><td>12</td><td>A4 et A5 : contrat « Active », logement « Assurée »</td><td>Messages de MS2 vers MS1 et MS3</td><td><span class="c"></span></td></tr>
+  <tr><td>13</td><td>B5 : sinistre « Pré-ouvert » chez le client</td><td>Message de MS5 vers MS4, et base MySQL</td><td><span class="c"></span></td></tr>
+  <tr><td>14</td><td>D1 : score de 68 à 73 après le paiement</td><td>Message de MS4 vers MS5, et base PostgreSQL</td><td><span class="c"></span></td></tr>
+</table>
+<h3>Vérifier que les données restent</h3>
+<table class="t">
+  <tr><th>N°</th><th>Action</th><th>Résultat attendu</th><th>OK</th></tr>
+  <tr><td>15</td><td><code>docker compose down</code>, puis <code>docker compose up -d</code></td><td>Après quelques minutes, les comptes, le contrat, le sinistre et le score sont toujours là</td><td><span class="c"></span></td></tr>
+</table>
+
+<h2>6. Les commandes utiles</h2>
+<table>
+  <tr><th style="width:52%">Commande</th><th>Effet</th></tr>
+  <tr><td><code>docker compose ps -a</code></td><td>État de tous les conteneurs</td></tr>
+  <tr><td><code>docker compose logs --tail 80 claims-service</code></td><td>Les 80 dernières lignes d'un service</td></tr>
+  <tr><td><code>docker compose restart claims-service</code></td><td>Redémarrer un seul service</td></tr>
+  <tr><td><code>docker compose up -d --build claims-service</code></td><td>Reconstruire un service après une modification. Pour un service Java, refaire d'abord l'étape 3.</td></tr>
+  <tr><td><code>docker stats --no-stream</code></td><td>Mémoire utilisée par chaque conteneur</td></tr>
+  <tr><td><code>docker compose down</code></td><td>Tout arrêter, en gardant les données</td></tr>
+</table>
+<p>Les noms des services : <code>property-service</code> (MS1), <code>policy-service</code> (MS2), <code>pricing-service</code> (MS3), <code>claims-service</code> (MS4), <code>risk-engine-service</code> (MS5), <code>gateway</code>, <code>discovery</code>, <code>config-server</code>, <code>keycloak</code>, <code>rabbitmq</code>, <code>mysqldb</code>, <code>postgres</code>.</p>
+<div class="box danger"><strong>Attention à <code>docker compose down -v</code></strong>
+Avec <code>-v</code>, toutes les données de Docker sont effacées : comptes, contrats et sinistres. À utiliser seulement pour repartir de zéro.</div>
+
+<h2>7. Si ça ne marche pas</h2>
+<table>
+  <tr><th style="width:36%">Ce que tu vois</th><th>Quoi faire</th></tr>
+  <tr><td>« Cannot connect to the Docker daemon » ou une erreur de « pipe »</td><td>Docker Desktop n'est pas démarré. Attendre « Engine running ».</td></tr>
+  <tr><td>« a definir dans Backend/.env »</td><td>Le fichier <code>.env</code> manque ou une valeur est vide. Vérifier aussi que tu es dans <code>Backend</code>, et que le fichier ne s'appelle pas <code>.env.txt</code>.</td></tr>
+  <tr><td>« port is already allocated » ou « ports are not available »</td><td>Un programme utilise ce port : refaire la commande de la partie 1, l'arrêter, puis <code>docker compose up -d</code>.</td></tr>
+  <tr><td>Erreur « COPY target/*.jar » pendant la construction</td><td>Le <code>.jar</code> manque : refaire l'étape 3. S'il y a plusieurs <code>.jar</code> dans <code>target</code>, garder seulement celui du service.</td></tr>
+  <tr><td>« JDK 17 introuvable »</td><td>Installer un JDK 17, ou définir <code>JAVA_HOME</code>.</td></tr>
+  <tr><td>Un service redémarre sans arrêt</td><td>Lire ses logs. « Could not locate PropertySource » : le config-server ne répond pas. Code <b>137</b> : il manque de la mémoire.</td></tr>
+  <tr><td>« Access denied » (MySQL) ou « password authentication failed » (PostgreSQL)</td><td>Le mot de passe a été changé dans <code>.env</code> après le premier lancement, mais la base garde l'ancien. Remettre l'ancien, ou repartir de zéro avec <code>down -v</code>.</td></tr>
+  <tr><td>L'inscription échoue</td><td>Lire les logs de <code>property-service</code>. Le secret n'est lu qu'à la <b>création</b> de Keycloak : s'il a changé depuis, même solution que ci-dessus.</td></tr>
+  <tr><td>401 alors que tu es connecté</td><td>Se déconnecter puis se reconnecter. Vérifier que <code>localhost:8080</code> est bien le Keycloak de Docker, pas l'ancien.</td></tr>
+  <tr><td>503 juste après le démarrage</td><td>Attendre une ou deux minutes, le temps que les services soient dans Eureka.</td></tr>
+</table>
+<h3>Ce qu'il faut envoyer en cas d'erreur</h3>
+<p>Le numéro de l'étape, et ces deux fichiers (remplacer <code>claims-service</code> par le service en erreur) :</p>
+<pre><code>docker compose ps -a &gt; etat.txt
+docker compose logs --no-color --tail 200 claims-service &gt; logs.txt</code></pre>
+<p class="small">Relis <code>logs.txt</code> avant de l'envoyer. N'envoie ni le fichier <code>.env</code>, ni le résultat de <code>docker compose config</code> sans <code>--quiet</code> : ils contiennent les mots de passe. Supprime ensuite ces deux fichiers, pour ne pas les commiter.</p>
+
+</body>
+</html>
