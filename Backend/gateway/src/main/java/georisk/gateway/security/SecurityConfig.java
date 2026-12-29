@@ -34,8 +34,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // (a) forward:/fallback/... (disjoncteur) et /error : la requête d'origine est déjà contrôlée
                         .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
-                        // (b) santé de la gateway
-                        .requestMatchers("/actuator/health/**").permitAll()
+                        // (b) santé de la gateway et métriques lues par Prometheus (sans jeton)
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
                         // (c) Swagger de la gateway et documents des services (agrégation)
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",
                                 "/*/v3/api-docs", "/risk/openapi.json").permitAll()

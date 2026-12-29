@@ -44,7 +44,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Renvoi interne vers /error : garder le vrai code (404, 409, 503...) au lieu d'un 401
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/actuator/health/**", "/v3/api-docs/**",
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Rechargement de la configuration (tarifs) sans redémarrer : ADMIN seulement
                         .requestMatchers("/actuator/refresh").hasRole("ADMIN")

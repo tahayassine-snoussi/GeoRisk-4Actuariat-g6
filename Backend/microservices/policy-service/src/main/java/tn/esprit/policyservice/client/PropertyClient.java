@@ -57,11 +57,13 @@ public class PropertyClient {
 
     private <T> T call(String path, String bearerToken, Class<T> type) {
         try {
+            log.info("[PropertyClient#call] ---> GET http://property-service{}", path); // même format que les logs Feign
             T body = http.get()
                     .uri(path)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken)
                     .retrieve()
                     .body(type);
+            log.info("[PropertyClient#call] <--- HTTP/1.1 200");
             if (body == null) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE);
             }

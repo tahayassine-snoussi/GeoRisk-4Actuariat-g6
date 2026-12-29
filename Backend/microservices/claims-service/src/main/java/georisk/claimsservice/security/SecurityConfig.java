@@ -42,7 +42,7 @@ public class SecurityConfig {
                         // (a) renvoi interne vers /error : garder le vrai code (404, 409...) au lieu d'un 401
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // (b) santé, infos et Swagger publics
-                        .requestMatchers("/actuator/health/**", "/actuator/info",
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // (c) appels inter-services (Feign sans jeton), jamais routés par la gateway.
                         //     claims-service n'en expose pas encore : règle prête pour la suite.
