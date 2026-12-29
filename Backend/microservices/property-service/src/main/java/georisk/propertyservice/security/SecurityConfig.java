@@ -54,7 +54,7 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/proprietaires/register").permitAll()
-                        .requestMatchers("/actuator/health/**", "/actuator/info",
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Opérations globales sur les propriétaires : admin uniquement
                         .requestMatchers(HttpMethod.GET, "/api/proprietaires").hasRole("ADMIN")

@@ -1,0 +1,5 @@
+# Installes ou construits dans l'image
+node_modules
+dist
+.angular
+.vscode

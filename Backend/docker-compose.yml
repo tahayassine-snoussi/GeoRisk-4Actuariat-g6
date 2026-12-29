@@ -1,4 +1,4 @@
-# GeoRisk Habitat : toute l'application (sauf le front, lancé avec npm start).
+# GeoRisk Habitat : toute l'application, front compris (http://localhost:4200).
 #   1. copier .env.example en .env      2. powershell -ExecutionPolicy Bypass -File build-jars.ps1
 #   3. docker compose up -d --build     4. docker compose ps
 # Entre conteneurs, on utilise le nom du service (rabbitmq, keycloak...), jamais localhost.
@@ -204,6 +204,43 @@ services:
         condition: service_healthy
     restart: on-failure
 
+  # ===== Monitoring =====
+
+  prometheus:                          # lit les métriques des services toutes les 15 s
+    image: prom/prometheus
+    ports:
+      - "9090:9090"                    # http://localhost:9090/targets
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: on-failure
+
+  grafana:                             # affiche les graphiques à partir de Prometheus
+    image: grafana/grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "3000:3000"                    # http://localhost:3000 (utilisateur : admin)
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: on-failure
+
+  # ===== Front =====
+
+  frontend:                            # Angular construit par Node, servi par Nginx
+    build: ../Frontend
+    image: ${DOCKERHUB_USER:-georisk}/frontend:1.0
+    ports:
+      - "4200:80"                      # à garder : Keycloak autorise http://localhost:4200
+    depends_on:
+      - gateway
+      - keycloak
+    restart: on-failure
+
 volumes:
   rabbitmq-data:
   mysql-data:
@@ -212,3 +249,5 @@ volumes:
   property-data:
   policy-data:
   pricing-data:
+  prometheus-data:
+  grafana-data:

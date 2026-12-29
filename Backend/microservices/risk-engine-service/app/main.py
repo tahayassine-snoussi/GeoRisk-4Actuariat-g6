@@ -1,4 +1,6 @@
 import logging
+import sys
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -9,6 +11,9 @@ from app.database import Base, SessionLocal, engine
 from app.routers import actuator, alerts, events, health, risk, weather, zones
 from app.services.zones import seed_zones
 
+# Affiche les logs de MS5 (messages RabbitMQ publiés et reçus) ; les bibliothèques restent en WARNING
+logging.basicConfig(level=logging.WARNING, stream=sys.stdout, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+logging.getLogger("app").setLevel(logging.INFO)
 logger = logging.getLogger(__name__)
 
 
@@ -36,8 +41,11 @@ app = FastAPI(title=settings.app_name, version=settings.app_version,
 
 @app.middleware("http")
 async def count_requests(request: Request, call_next):
+    start = time.perf_counter()
     response = await call_next(request)
-    metrics.record_request(response.status_code)
+    route = request.scope.get("route")  # modèle de l'adresse (/zones/{id}), pas l'adresse exacte
+    metrics.record_request(response.status_code, request.method, getattr(route, "path", "UNKNOWN"),
+                           time.perf_counter() - start)
     return response
 
 

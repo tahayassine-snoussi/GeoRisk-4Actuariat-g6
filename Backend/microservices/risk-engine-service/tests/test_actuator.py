@@ -27,3 +27,12 @@ def test_actuator_metrics(client):
     assert client.get("/actuator/metrics/risk.zones.count").json()["measurements"][0]["value"] == 10
     assert client.get("/actuator/metrics/process.uptime").status_code == 200
     assert client.get("/actuator/metrics/inconnue").status_code == 404
+
+
+def test_actuator_prometheus(client):
+    client.get("/actuator/info")
+    r = client.get("/actuator/prometheus")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/plain")
+    assert 'http_server_requests_seconds_count{method="GET",status="200",uri="/actuator/info"}' in r.text
+    assert "risk_zones_count 10" in r.text

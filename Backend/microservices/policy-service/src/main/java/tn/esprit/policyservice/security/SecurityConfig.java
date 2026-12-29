@@ -44,7 +44,7 @@ public class SecurityConfig {
                 // Console H2 (développement) : affichée dans des frames
                 .headers(h -> h.frameOptions(f -> f.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health/**", "/v3/api-docs/**",
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Démonstration du load balancing du groupe : doit rester publique
                         .requestMatchers(HttpMethod.GET, "/api/policies/instance-info").permitAll()
